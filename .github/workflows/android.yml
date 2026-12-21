@@ -40,8 +40,9 @@ jobs:
         # Binary files are stored base64-encoded (.b64) in the repo so the
         # whole project can be pushed as text; decode them back in place.
         run: |
-          find . -name '*.b64' -not -path './node_modules/*' | while read -r f; do
+                    find . -name '*.b64' -not -path './node_modules/*' | while read -r f; do
             base64 -d "$f" > "${f%.b64}"
+            rm "$f"
           done
           ls -lh src/assets/load1.webp android/gradle/wrapper/gradle-wrapper.jar
 
