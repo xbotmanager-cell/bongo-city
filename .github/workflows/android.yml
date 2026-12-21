@@ -1,0 +1,122 @@
+# BONGO CITY → a real, installable Android APK, built by GitHub so
+# nobody needs Android Studio (or a laptop that can run it) to play.
+#
+# Every push to main — or a manual "Run workflow" — builds the web game,
+# syncs it into the Capacitor Android project, and produces:
+#   • bongo-city-debug-apk            installable on any Android 8+ phone
+#   • bongo-city-release-aab-unsigned the Play Store bundle shape, unsigned
+#     until a real keystore exists (see README → Signing). It is NOT
+#     installable as-is, and that's expected.
+#
+# Download the APK from the finished run's "Artifacts" section.
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Keep these in step with android/variables.gradle and package.json.
+  NODE_VERSION: "24"        # Capacitor 9 CLI requires Node >= 24
+  JAVA_VERSION: "21"        # Capacitor 9 Android compiles at Java 21
+  ANDROID_PLATFORM: "37"    # compileSdk / targetSdk in variables.gradle
+  ANDROID_BUILD_TOOLS: "37.0.0"
+
+jobs:
+  build:
+    name: Build debug APK + unsigned release AAB
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out the city
+        uses: actions/checkout@v4
+
+      - name: Decode binary assets (icons, splash, fonts, loading art, gradle wrapper)
+        # Binary files are stored base64-encoded (.b64) in the repo so the
+        # whole project can be pushed as text; decode them back in place.
+        run: |
+          find . -name '*.b64' -not -path './node_modules/*' | while read -r f; do
+            base64 -d "$f" > "${f%.b64}"
+          done
+          ls -lh src/assets/load1.webp android/gradle/wrapper/gradle-wrapper.jar
+
+      - name: Node ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Java ${{ env.JAVA_VERSION }} (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Android SDK platform ${{ env.ANDROID_PLATFORM }}
+        # ubuntu-latest ships the SDK; this just makes sure the exact
+        # platform and build-tools Capacitor 9 asks for are present,
+        # whether the runner image has caught up or not.
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [ -d "$SDK/platforms/android-${ANDROID_PLATFORM}" ] && [ -d "$SDK/build-tools/${ANDROID_BUILD_TOOLS}" ]; then
+            echo "SDK platform ${ANDROID_PLATFORM} already on the runner — nothing to fetch."
+          else
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+            "$SDKMANAGER" "platform-tools" "platforms;android-${ANDROID_PLATFORM}" "build-tools;${ANDROID_BUILD_TOOLS}"
+          fi
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties', 'package-lock.json') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Install exact dependencies
+        run: npm ci
+
+      - name: Build the game (typecheck + Vite, fully offline bundle)
+        run: npm run build
+
+      - name: Sync into the Android project
+        run: npx cap sync android
+
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --stacktrace
+
+      - name: Name the APK like a release, not a build folder
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/debug/app-debug.apk "out/bongo-city-1.0-debug.apk"
+          ls -lh out
+
+      - name: Upload the installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: bongo-city-debug-apk
+          path: out/bongo-city-1.0-debug.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Build unsigned release AAB (Play Store shape, not yet signed)
+        working-directory: android
+        run: ./gradlew bundleRelease --stacktrace
+
+      - name: Upload the unsigned AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: bongo-city-release-aab-unsigned
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 90
