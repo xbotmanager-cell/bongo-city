@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The game's own palette, not the template indigo: near-black
+         streets, Kariakoo gold for the accent. -->
+    <color name="colorPrimary">#06090D</color>
+    <color name="colorPrimaryDark">#06090D</color>
+    <color name="colorAccent">#FCD116</color>
+</resources>
