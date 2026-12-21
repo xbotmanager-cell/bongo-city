@@ -1,0 +1,120 @@
+/* Archivo ships inside the app (src/assets/fonts, SIL OFL) — first launch
+   works fully offline, no Google Fonts call. Font imports stay above the
+   Tailwind import, as CSS requires. */
+@import "./fonts.css";
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 40px;
+  --text-5xl: 48px;
+  --text-5xl--line-height: 52px;
+}
+
+:root {
+  color-scheme: light dark;
+  --bg: #f2f2f7;
+  --surface: #ffffff;
+  --text: #1c1c1e;
+  --dim: #6b7280;
+  --border: #e5e7eb;
+  --accent: #0f766e;
+  --on-accent: #ffffff;
+  --radius: 12px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f0f0f;
+    --surface: #1a1a1a;
+    --text: #f0f0f0;
+    --dim: #9ca3af;
+    --border: #2d2d2d;
+    --accent: #2dd4bf;
+    --on-accent: #042f2e;
+  }
+}
+
+/* Phone tap targets: at least 32px tall. */
+@layer base {
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2rem;
+  }
+}
+
+/* BONGO CITY */
+body { font-family: Archivo, system-ui, sans-serif; background:#06090d; overscroll-behavior:none; }
+.font-display { font-family: "Archivo Black", Archivo, system-ui, sans-serif; }
+@keyframes kenburns-a { from { transform: scale(1.14) translate(1.6%, 1%);} to { transform: scale(1.02) translate(-1.2%, -1%);} }
+@keyframes kenburns-b { from { transform: scale(1.02) translate(-1.5%, 0);} to { transform: scale(1.16) translate(1.4%, -1.2%);} }
+@keyframes kenburns-c { from { transform: scale(1.18) translate(0, -1.6%);} to { transform: scale(1.04) translate(0.8%, 1.2%);} }
+@keyframes bc-fadein { from { opacity:0; transform: translateY(10px);} to { opacity:1; transform:none;} }
+@keyframes bc-spin { to { transform: rotate(360deg);} }
+@keyframes bc-shimmer { from { background-position: -200% 0;} to { background-position: 200% 0;} }
+@keyframes bc-toast { 0%{opacity:0; transform:translateY(8px) scale(.97);} 8%{opacity:1; transform:none;} 86%{opacity:1;} 100%{opacity:0;} }
+@keyframes bc-place { 0%{opacity:0; letter-spacing:.35em;} 12%{opacity:1;} 82%{opacity:1;} 100%{opacity:0;} }
+@keyframes bc-rotate { 0%,20%{transform:rotate(0);} 55%,80%{transform:rotate(90deg);} 100%{transform:rotate(90deg);} }
+@keyframes bc-pulse { 0%,100%{opacity:.55;} 50%{opacity:1;} }
+.bc-logo-text {
+  background: linear-gradient(180deg,#ffffff 18%,#d7e6ee 42%,#7fa3b8 52%,#e9f4fa 66%,#ffffff 100%);
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+  filter: drop-shadow(0 3px 0 rgba(0,0,0,.85)) drop-shadow(0 10px 26px rgba(0,0,0,.55));
+}
+.bc-vignette { background: radial-gradient(ellipse at center, transparent 46%, rgba(2,6,10,.62) 100%); }
+.bc-grain { background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E"); mix-blend-mode:overlay; }
+.bc-btn { touch-action:none; user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent; }
+.bc-btn:active { background: rgba(255,255,255,.32) !important; }
+
+@keyframes bc-fate { 0%{opacity:0; letter-spacing:.1em; transform:scale(1.22);} 14%{opacity:1;} 100%{opacity:1; letter-spacing:.34em; transform:scale(1);} }
+@keyframes bc-fate-bg { from{opacity:0;} to{opacity:1;} }
+@keyframes bc-starflash { 0%,100%{opacity:1;} 50%{opacity:.18;} }
+@keyframes bc-siren { 0%,49%{box-shadow:inset 0 0 90px rgba(255,30,10,.34);} 50%,100%{box-shadow:inset 0 0 90px rgba(30,80,255,.34);} }
+
+/* Stage 4 */
+@keyframes bc-bar-t { from { transform: translateY(-100%);} to { transform: none;} }
+@keyframes bc-bar-b { from { transform: translateY(100%);} to { transform: none;} }
+@keyframes bc-count { 0% { opacity:0; transform: scale(1.9);} 22% { opacity:1; transform: scale(1);} 82% { opacity:1;} 100% { opacity:.15; transform: scale(.94);} }
+@keyframes bc-phone { from { opacity:0; transform: translateY(56px) rotate(1.5deg);} to { opacity:1; transform:none;} }
+@keyframes bc-heart { 0%,100% { transform: scale(1);} 30% { transform: scale(1.28);} }
+@keyframes bc-obj { from { opacity:0; transform: translateX(-14px);} to { opacity:1; transform:none;} }
+.bc-shine {
+  background: linear-gradient(100deg,#8a6a10 0%,#fcd116 28%,#fff6cf 50%,#fcd116 72%,#8a6a10 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+  animation: bc-shimmer 2.6s linear infinite;
+  filter: drop-shadow(0 3px 0 rgba(0,0,0,.9)) drop-shadow(0 14px 40px rgba(0,0,0,.85));
+}
+@media (prefers-reduced-motion: reduce) {
+  .bc-shine { animation: none; }
+}
+
+/* Stage 10: photo mode owns the screen. The canvas is the first child;
+   every HUD layer steps aside so the viewfinder is really a viewfinder. */
+.bc-photo-on > *:not(:first-child):not(.bc-photo-ui) { display: none !important; }
+
+/* Standalone shell (the Muse space SDK used to provide this): the game
+   root is fixed inset-0 at 100dvh, the page itself never scrolls, and
+   safe-area insets come from the real device via viewport-fit=cover. */
+html, body, #root { height: 100%; margin: 0; padding: 0; }
+html, body { overflow: hidden; position: fixed; inset: 0; width: 100%; background: #06090d; }
+body { -webkit-tap-highlight-color: transparent; }
