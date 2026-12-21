@@ -11,6 +11,64 @@ type GameHandle, type Hud, type Quality, type Settings,
 } from "./game";
 import { CREDITS10, KEY_ACTIONS10, VERSION10, keyName10 } from "./story10";
 import { HELP10, HELP_CATS10 } from "./help10";
+import { ALL_TRACKS13, addSongs13, mySongs13, removeSong13, type MySong } from "./radio13";
+
+function Music13() {
+  const [songs, setSongs] = useState<MySong[]>([]);
+  const [msg, setMsg] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
+  const load = () => { void mySongs13().then(setSongs); };
+  useEffect(load, []);
+  return (
+    <div className="space-y-4">
+      <Card10>
+        <H10 color="#fcd116">Redio Yangu · Nyimbo zako</H10>
+        <p className="text-[11.5px] font-semibold leading-snug text-white/65">
+          Weka nyimbo zako kutoka simuni — zinacheza kwenye kituo cha Redio Yangu ukiwa unaendesha.
+          Zinakaa kwenye kifaa chako tu, haziendi mtandaoni wala kwenye save.
+        </p>
+        <input ref={fileRef} type="file" accept="audio/*,.mp3,.ogg,.m4a,.wav" multiple className="hidden"
+          aria-label="Chagua nyimbo kutoka simu"
+          onChange={(e) => { if (e.target.files?.length) void addSongs13(e.target.files).then((n) => { setMsg(`Nyimbo ${n} zimeongezwa`); load(); }); e.target.value = ""; }} />
+        <button type="button" onClick={() => fileRef.current?.click()}
+          className="bc-btn mt-3 w-full rounded-2xl bg-gradient-to-r from-[#fcd116] to-[#e8a10c] px-4 py-3 text-[13px] font-black uppercase tracking-wide text-black shadow-lg active:scale-[.98]">
+          ♪ Ongeza nyimbo kutoka simu
+        </button>
+        {msg && <p className="mt-2 text-[11.5px] font-black text-[#2ee6a8]">{msg}</p>}
+        <div className="mt-3 space-y-1.5">
+          {songs.length === 0 && <p className="text-[11.5px] font-bold text-white/45">Bado hakuna nyimbo zako.</p>}
+          {songs.map((song) => (
+            <div key={song.id} className="flex items-center gap-2 rounded-xl bg-white/8 px-3 py-2 ring-1 ring-white/10">
+              <span className="text-[#fcd116]" aria-hidden>♪</span>
+              <span className="min-w-0 flex-1 truncate text-[12.5px] font-extrabold text-white">{song.name}</span>
+              <span className="text-[10px] font-bold text-white/45">{(song.size / 1048576).toFixed(1)} MB</span>
+              <button type="button" aria-label={`Ondoa ${song.name}`}
+                onClick={() => { void removeSong13(song.id).then(load); }}
+                className="bc-btn rounded-full bg-[#ff2a14]/20 px-2.5 py-1 text-[10.5px] font-black text-[#ffb3a8]">Ondoa</button>
+            </div>
+          ))}
+        </div>
+      </Card10>
+      <Card10>
+        <H10>Nyimbo za redio · sifa</H10>
+        <div className="space-y-1.5">
+          {ALL_TRACKS13.map((t) => (
+            <div key={t.title} className="flex items-baseline gap-2 text-[12px]">
+              <span className="font-black text-white">{t.title}</span>
+              <span className="min-w-0 flex-1 truncate font-semibold text-white/60">{t.artist}</span>
+              <span className="rounded-full bg-white/10 px-2 py-0.5 text-[9.5px] font-black text-white/70">{t.lic}</span>
+            </div>
+          ))}
+        </div>
+        <p className="mt-2.5 text-[10.5px] font-semibold leading-snug text-white/50">
+          Nyimbo halisi kutoka OpenGameArt, leseni ya kila wimbo imehakikiwa kwenye ukurasa wake.
+          Bongo Flava, Singeli, Pwani Soul, Mtaa Hip-Hop na Posta Night Jazz zinacheza nyimbo hizi;
+          Radio Mtaa Talk inabaki na mazungumzo.
+        </p>
+      </Card10>
+    </div>
+  );
+}
 
 type G = () => GameHandle | null;
 export const tzs10 = (n: number) => `TZS ${Math.round(n).toLocaleString("en-US")}`;
@@ -204,7 +262,7 @@ export function Settings10({ settings, onChange, onBack, hud }: {
 
   const q = QUALITY10[settings.quality];
   const tabs = [
-    ["picha", "🎮 Picha"], ["sauti", "🔊 Sauti"], ["uchezaji", "🎯 Uchezaji"],
+    ["picha", "🎮 Picha"], ["sauti", "🔊 Sauti"], ["muziki", "♪ Muziki"], ["uchezaji", "🎯 Uchezaji"],
     ["ufikiaji", "♿ Ufikiaji"], ["vitufe", "⌨️ Vitufe"],
   ] as const;
   return (
@@ -273,7 +331,7 @@ export function Settings10({ settings, onChange, onBack, hud }: {
           <Card10>
             <H10>Sauti · Sound</H10>
             <Toggle10 label="Sound" value={settings.sound} onChange={(v) => set({ sound: v })}
-              sub="Engines, rain, the market, Bongo Radio — all synthesized, no samples anywhere." />
+              sub="Engines, rain and the market are synthesized; the radio plays real CC-licensed songs plus your own." />
             <div className="mt-3 space-y-3">
               <Slider10 label="World & effects" value={settings.sfxVol} min={0} max={1} step={0.05}
                 format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => set({ sfxVol: v })} />
@@ -292,8 +350,10 @@ export function Settings10({ settings, onChange, onBack, hud }: {
               options={[{ v: "sw", label: "Swahili" }, { v: "en", label: "English" }, { v: "off", label: "Off" }]}
               onChange={(v) => set({ subtitles: v })} />
             <p className="mt-2 text-[11.5px] font-semibold leading-snug text-white/65">
-              People speak English out loud, because no browser has a real Swahili voice and a robot pretending
-              would have been an insult. Subtitles and speech bubbles stay Swahili unless you change them here.
+              People speak English out loud in cutscenes, missions, shops, dates, police shouts and on the
+              radio — each person with their own voice. Subtitles are OFF by default; turn them on here in
+              Swahili or English whenever you want them. If a phone has no speech engine at all, subtitles
+              step in automatically so you never miss a line.
             </p>
             <div className="mt-3">
               <div className="mb-1.5 text-[13px] font-black text-white">Subtitle size</div>
@@ -306,6 +366,8 @@ export function Settings10({ settings, onChange, onBack, hud }: {
           </Card10>
         </div>
       )}
+
+      {tab === "muziki" && <Music13 />}
 
       {tab === "uchezaji" && (
         <div className="space-y-4">

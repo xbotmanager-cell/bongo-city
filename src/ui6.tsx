@@ -89,7 +89,7 @@ export function Panel6UI({ hud, game }: { hud: Hud; game: G }) {
 
   if (p.kind === "petrol") {
     return (
-      <Sheet title={`⛽ ${p.title}`} sub="Mafuta · madumu · chai ya njiani" cash={hud.cash} close={close} accent="#0d4d2e">
+      <Sheet title={`${p.title}`} sub="Mafuta · madumu · chai ya njiani" cash={hud.cash} close={close} accent="#0d4d2e">
         <div className="p-3">
           <div className="rounded-lg bg-white/6 p-3 text-center">
             <div className="text-[13px] font-black text-white">{hud.driving ? hud.vehicleName : "Simamisha gari karibu na pampu"}</div>
@@ -114,7 +114,7 @@ export function Panel6UI({ hud, game }: { hud: Hud; game: G }) {
   }
   if (p.kind === "repair") {
     return (
-      <Sheet title="🔧 Fundi wa Mwananyamala" sub="Matengenezo · matairi · hakuna maswali" cash={hud.cash} close={close} accent="#27313d">
+      <Sheet title="Fundi wa Mwananyamala" sub="Matengenezo · matairi · hakuna maswali" cash={hud.cash} close={close} accent="#27313d">
         <div className="p-4 text-center">
           <p className="text-[13px] font-bold italic text-white/85">“Umeigonga wapi safari hii? Sijali. Lipa, nikurudishie ikiwa zima.”</p>
           <div className="mt-2 text-[12px] font-black text-white">{hud.driving ? `${hud.vehicleName} · uharibifu ${hud.damage}%` : "Lete gari unaloendesha"}</div>
@@ -127,7 +127,7 @@ export function Panel6UI({ hud, game }: { hud: Hud; game: G }) {
 
   const garageId = p.id === "bandari" ? "bandari" : "zawadi";
   return (
-    <Sheet title={`🔧 ${p.title}`} sub={p.sub} cash={hud.cash} close={close} accent="#5c2a10">
+    <Sheet title={`${p.title}`} sub={p.sub} cash={hud.cash} close={close} accent="#5c2a10">
       <div className="flex gap-1.5 px-3 pt-2">
         {[["custom", "✨ Pamba"], ["power", "⚙️ Nguvu"], ["buy", "🔑 Nunua gari"], ["mine", `🏠 Magari yangu (${hud.s6.cars.length})`]].map(([id, label]) => (
           <button key={id} type="button" onClick={() => setTab(id as string)} aria-label={label as string}

@@ -10,6 +10,7 @@ PROPERTIES9, FURNITURE9, BUSINESSES9, CAREERS9, RANK_XP9, HAIR9, BEARD9, DYE9,
 TATTOOS9, PETS9, RINGS9, PROPOSAL_SPOTS9, WEDDINGS9, FAMILY_EVENTS9, HOME_DIMS9, slotsFor9,
 } from "./story9";
 import { Sheet, tzs4 } from "./ui4";
+import { Ico, type IconName } from "./icons";
 import { TROPHIES10, trophiesEarned10 } from "./ui10";
 
 type G = () => GameHandle | null;
@@ -49,6 +50,69 @@ function Bar({ label, icon, v, color }: { label: string; icon: string; v: number
 const H = ({ children, color = "#fcd116" }: { children: ReactNode; color?: string }) => (
   <h3 className="pt-2 text-[12px] font-black uppercase tracking-[0.18em]" style={{ color }}>{children}</h3>
 );
+
+
+/** 1.2: a place is a card, not a form. Icon, name, the four numbers
+ *  that matter, two big buttons, and a thumb-friendly close. The story
+ *  of the place is one tap away, never in your face. */
+export function PlaceCard({ icon, color, name, sub, price, owned, stats, blurb, close, children }: {
+  icon: IconName; color: string; name: string; sub: string; price?: string; owned?: boolean;
+  stats: [string, string][]; blurb?: string; close: () => void; children: ReactNode;
+}) {
+  const [more, setMore] = useState(false);
+  return (
+    <div className="absolute inset-x-0 bottom-0 z-40 flex justify-center p-2 pb-safe sm:p-4"
+      style={{ animation: "bc-rise .34s var(--bc-spring) both" }}>
+      <div className="bc-glass w-[min(640px,97vw)] overflow-hidden rounded-[1.7rem]">
+        <div className="flex items-center gap-3 p-3.5 pb-2.5">
+          <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl text-white shadow-lg"
+            style={{ background: `linear-gradient(150deg, ${color}, #0a0f16 130%)` }}>
+            <Ico n={icon} size={32} sw={1.7} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[17px] font-black leading-tight text-white">{name}</div>
+            <div className="truncate text-[10px] font-black uppercase tracking-[0.16em] text-white/55">{sub}</div>
+            {price && <div className={`mt-0.5 text-[16px] font-black tabular-nums ${owned ? "text-[#7be495]" : "text-[#fcd116]"}`}>{price}</div>}
+          </div>
+          <button type="button" aria-label="Funga" onClick={close}
+            className="bc-btn flex h-10 w-10 shrink-0 items-center justify-center self-start rounded-full bg-white/10 text-white">
+            <Ico n="x" size={17} sw={2.6} />
+          </button>
+        </div>
+        <div className="grid grid-cols-4 gap-1.5 px-3.5">
+          {stats.slice(0, 4).map(([v, k]) => (
+            <div key={k} className="rounded-xl bg-black/40 px-1 py-2 text-center">
+              <span className="block truncate text-[12px] font-black tabular-nums text-white">{v}</span>
+              <span className="block truncate text-[8px] font-black uppercase tracking-widest text-white/50">{k}</span>
+            </div>
+          ))}
+        </div>
+        {more && blurb && <p className="px-3.5 pt-2.5 text-[11.5px] font-semibold leading-snug text-white/75">{blurb}</p>}
+        <div className="flex flex-wrap items-center gap-1.5 p-3.5 pt-2.5">
+          {children}
+          {blurb && (
+            <button type="button" aria-label={more ? "Ficha maelezo" : "Maelezo zaidi"} onClick={() => setMore(!more)}
+              className="bc-btn ml-auto flex h-10 w-10 items-center justify-center rounded-full border border-white/25 text-white/80">
+              <Ico n={more ? "chevD" : "info"} size={16} />
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+export const BigBtn = ({ children, onClick, gold = false, green = false, disabled, label }: {
+  children: ReactNode; onClick: () => void; gold?: boolean; green?: boolean; disabled?: boolean; label: string;
+}) => (
+  <button type="button" aria-label={label} disabled={disabled} onClick={onClick}
+    className={`bc-btn flex items-center gap-1.5 rounded-full px-4 py-2.5 text-[12px] font-black uppercase tracking-wide disabled:opacity-40 ${gold ? "bg-[#fcd116] text-black" : green ? "bg-[#1eb53a] text-white" : "border border-white/30 text-white"}`}>
+    {children}
+  </button>
+);
+const BIZ_ICON: Record<string, IconName> = {
+  duka: "shop", daladala: "bus", farm: "flower", hotel: "bed",
+  garage: "wrench", coffee: "coffee", fish: "fish", lodge: "tree",
+};
 
 // ---------------- Chuma Gym mini-games ----------------
 function GymGame({ game, done }: { game: G; done: (m: string) => void }) {
@@ -214,7 +278,7 @@ export function Panel9UI({ hud, game, on10 }: { hud: Hud; game: G; on10?: (v: "t
       : s.ending === "sell" ? "💼 Uliuza Barabara — rich, and building your own life"
       : "📖 Hadithi bado inaandikwa — Chapter 6 inasubiri";
     return (
-      <Sheet title="🏡 Maisha Yangu" sub={`Baraka Mrema · ${hud.s4.repTitle} · kukamilika ${s.completion}%`} cash={hud.cash} close={close} accent="#14532d">
+      <Sheet title="Maisha Yangu" sub={`Baraka Mrema · ${hud.s4.repTitle} · kukamilika ${s.completion}%`} cash={hud.cash} close={close} accent="#14532d">
         {Msg}
         <div className="space-y-3 p-4">
           <div className="rounded-xl border border-[#fcd116]/60 bg-[#1a1608]/85 p-3">
@@ -295,7 +359,7 @@ export function Panel9UI({ hud, game, on10 }: { hud: Hud; game: G; on10?: (v: "t
 
   // ---- houses ----
   if (p.kind === "homes9") return (
-    <Sheet title="🏠 Nyumba za Nchi Nzima" sub={`Milango ${s.homes.length}/${PROPERTIES9.length} · mfukoni na benki ${tzs4(money)}`} cash={hud.cash} close={close} accent="#5c3a08">
+    <Sheet title="Nyumba za Nchi Nzima" sub={`Milango ${s.homes.length}/${PROPERTIES9.length} · mfukoni na benki ${tzs4(money)}`} cash={hud.cash} close={close} accent="#5c3a08">
       {Msg}
       <div className="grid gap-2 p-4 sm:grid-cols-2">
         {PROPERTIES9.map((q) => {
@@ -332,36 +396,29 @@ export function Panel9UI({ hud, game, on10 }: { hud: Hud; game: G; on10?: (v: "t
     const q = PROPERTIES9.find((x) => x.id === p.id) as (typeof PROPERTIES9)[number];
     const owned = ownedHome(q.id);
     return (
-      <Sheet title={`${q.icon} ${q.name}`} sub={`${q.sub} · ${HOME_DIMS9[q.tier]?.label}`} cash={hud.cash} close={close} accent="#5c3a08">
+      <>
         {Msg}
-        <div className="space-y-3 p-4">
-          <p className="text-[13px] font-semibold leading-relaxed text-white/90">{q.blurb}</p>
-          <div className="grid grid-cols-3 gap-2 text-center">
-            {[[owned ? "YAKO" : tzs4(q.price), owned ? "miliki" : "bei"],
-              [`${slotsFor9(q.tier).length}`, "nafasi za fanicha"],
-              [q.tier === 1 ? "Studio" : q.tier === 2 ? "Familia" : "Kubwa", "ukubwa"]].map(([a, b]) => (
-              <div key={b} className="rounded-lg bg-white/[0.06] p-2">
-                <div className="text-[13px] font-black text-[#fcd116]">{a}</div>
-                <div className="text-[9px] font-black uppercase tracking-widest text-white/60">{b}</div>
-              </div>
-            ))}
-          </div>
-          <p className="text-[11.5px] font-bold text-white/70">
-            Ndani: sebule, jiko la kupikia, bafu yenye shower, kabati la mavazi yako
-            {q.tier >= 2 ? ", chumba cha kulala" : ""} — na kila fanicha unayochagua mwenyewe.
-            {(s.married || s.engaged) ? " Ukiifanya nyumbani kwenu, Neema ataishi hapa na cherehani yake." : ""}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {owned ? <>
-              <Btn tone="green" label="Ingia ndani" onClick={() => act(game()?.enterHome9(q.id))}>🚪 Ingia nyumbani</Btn>
-              {s.familyHome !== q.id && <Btn label="Makao makuu" onClick={() => act(game()?.setFamilyHome9(q.id))}>🏡 Nyumbani kwenu</Btn>}
-              <Btn tone="red" label="Uza nyumba" onClick={() => act(game()?.sellHome9(q.id))}>Uza · {tzs4(q.price * 0.82)}</Btn>
-            </> : <Btn tone="gold" label="Nunua nyumba" disabled={money < q.price} onClick={() => act(game()?.buyHome9(q.id))}>
-              🔑 Nunua kwa {tzs4(q.price)}{money < q.price ? ` · una ${tzs4(money)}` : ""}</Btn>}
-            <Btn label="Nyumba zote" onClick={() => open("homes9", "homes9")}>🏠 Nyumba zote</Btn>
-          </div>
-        </div>
-      </Sheet>
+        <PlaceCard icon="home" color="#b4531f" name={q.name}
+          sub={`${q.sub} · ${HOME_DIMS9[q.tier]?.label ?? ""}`}
+          price={owned ? "Yako" : tzs4(q.price)} owned={!!owned} close={close}
+          blurb={`${q.blurb} Ndani: sebule, jiko, bafu, kabati${q.tier >= 2 ? ", chumba cha kulala" : ""} — na kila fanicha unayochagua mwenyewe.${(s.married || s.engaged) ? " Ukiifanya nyumbani kwenu, Neema ataishi hapa." : ""}`}
+          stats={[[q.tier === 1 ? "Studio" : q.tier === 2 ? "Familia" : "Kubwa", "ukubwa"],
+            [`${slotsFor9(q.tier).length}`, "fanicha"],
+            [owned ? `${owned.placed.length}` : "—", "zilizowekwa"],
+            [owned ? "Nyumbani" : money >= q.price ? "Tayari" : tzs4(q.price - money), owned ? "miliki" : money >= q.price ? "unaweza" : "bado unahitaji"]]}>
+          {owned ? <>
+            <BigBtn green label="Ingia ndani" onClick={() => act(game()?.enterHome9(q.id))}><Ico n="door" size={15} /> Ingia</BigBtn>
+            <BigBtn label="Panga fanicha" onClick={() => open("furnish9", q.id)}><Ico n="sofa" size={15} /> Panga</BigBtn>
+            {s.familyHome !== q.id && <BigBtn label="Makao makuu" onClick={() => act(game()?.setFamilyHome9(q.id))}><Ico n="heart" size={15} /></BigBtn>}
+            <BigBtn label={`Uza nyumba kwa ${tzs4(q.price * 0.82)}`} onClick={() => act(game()?.sellHome9(q.id))}>Uza</BigBtn>
+          </> : <>
+            <BigBtn gold label={`Nunua ${q.name}`} disabled={money < q.price} onClick={() => act(game()?.buyHome9(q.id))}>
+              <Ico n="key" size={15} /> Nunua</BigBtn>
+            <BigBtn label="Nenda kaone" onClick={() => game()?.goto9("home9", q.id)}><Ico n="nav" size={15} /> Nenda</BigBtn>
+          </>}
+          <BigBtn label="Nyumba zote" onClick={() => open("homes9", "homes9")}><Ico n="layers" size={15} /></BigBtn>
+        </PlaceCard>
+      </>
     );
   }
 
@@ -372,7 +429,7 @@ export function Panel9UI({ hud, game, on10 }: { hud: Hud; game: G; on10?: (v: "t
     const slots = slotsFor9(q.tier);
     const cur = slots.find((x) => x.id === slot);
     return (
-      <Sheet title={`🛋️ Panga — ${q.name}`} sub={`Fanicha ${owned?.placed.length ?? 0}/${slots.length} · ghalani ${s.storage.reduce((a, x) => a + x.n, 0)}`} cash={hud.cash} close={close} accent="#5c3a08">
+      <Sheet title={`Panga — ${q.name}`} sub={`Fanicha ${owned?.placed.length ?? 0}/${slots.length} · ghalani ${s.storage.reduce((a, x) => a + x.n, 0)}`} cash={hud.cash} close={close} accent="#5c3a08">
         {Msg}
         <div className="space-y-2 p-4">
           <p className="text-[11.5px] font-bold text-white/75">Gonga nafasi, chagua fanicha kutoka ghalani — utaiona ikikaa ndani mara moja. Zungusha, hamisha, badilisha: nyumba ni yako.</p>
@@ -423,7 +480,7 @@ export function Panel9UI({ hud, game, on10 }: { hud: Hud; game: G; on10?: (v: "t
   }
 
   if (p.kind === "furniture9") return (
-    <Sheet title="🛋️ Nyumbani Furniture" sub="Mbao wa mninga, vitenge vya NEEMA, tunawasilisha ghalani" cash={hud.cash} close={close} accent="#5c3a08">
+    <Sheet title="Nyumbani Furniture" sub="Mbao wa mninga, vitenge vya NEEMA, tunawasilisha ghalani" cash={hud.cash} close={close} accent="#5c3a08">
       {Msg}
       <div className="space-y-2 p-4">
         {s.storage.length > 0 && <>
@@ -459,67 +516,69 @@ export function Panel9UI({ hud, game, on10 }: { hud: Hud; game: G; on10?: (v: "t
   );
 
   // ---- businesses ----
-  if (p.kind === "bizlist9" || p.kind === "biz9") {
-    const list = p.kind === "biz9" ? BUSINESSES9.filter((b) => b.id === p.id) : BUSINESSES9;
+  if (p.kind === "biz9") {
+    const b = BUSINESSES9.find((x) => x.id === p.id) as (typeof BUSINESSES9)[number];
+    const o = ownedBiz(b.id);
     return (
-      <Sheet title={p.kind === "biz9" ? p.title : "🏪 Biashara Zangu"}
-        sub={p.kind === "biz9" ? p.sub : `Zinachuma ${tzs4(s.bizRate)}/saa · droo ${tzs4(s.tillTotal)}`}
+      <>
+        {Msg}
+        <PlaceCard icon={BIZ_ICON[b.id] ?? "shop"} color={b.color} name={b.name} sub={b.sub}
+          price={o ? `Kiwango ${o.level}/5 · yako` : tzs4(b.price)} owned={!!o} blurb={b.blurb} close={close}
+          stats={o
+            ? [[tzs4(Math.floor(o.till)), "drooni"], [`${tzs4(o.rate)}/saa`, "kipato"],
+               [`${o.staff}`, "wafanyakazi"], [`${Math.round(o.condition)}%`, "hali"]]
+            : [[`${tzs4(b.base)}/saa`, "kipato"], [`${b.staffNames.length}`, "wafanyakazi"],
+               ["5", "viwango"], [money >= b.price ? "Tayari" : tzs4(b.price - money), money >= b.price ? "unaweza" : "bado unahitaji"]]}>
+          {o ? <>
+            <BigBtn gold label={`Chukua droo ya ${b.name}`} disabled={o.till < 1000} onClick={() => act(game()?.collectBiz9(b.id))}>
+              <Ico n="wallet" size={15} /> {tzs4(Math.floor(o.till))}</BigBtn>
+            {o.level < 5 && <BigBtn label={`Boresha: ${b.upgradeNames[o.level - 1]}`} onClick={() => act(game()?.upgradeBiz9(b.id))}>
+              <Ico n="chevU" size={15} sw={2.6} /> Boresha</BigBtn>}
+            {o.staff < b.staffNames.length && <BigBtn label={`Ajiri ${b.staffNames[o.staff]}`} onClick={() => act(game()?.hireBiz9(b.id))}>
+              <Ico n="users" size={15} /> Ajiri</BigBtn>}
+            <BigBtn label="Matengenezo" onClick={() => act(game()?.maintainBiz9(b.id))}><Ico n="wrench" size={15} /></BigBtn>
+            <BigBtn label="Tangazo la redio" onClick={() => act(game()?.promoBiz9(b.id))}><Ico n="speaker" size={15} /></BigBtn>
+          </> : <>
+            <BigBtn gold label={`Nunua ${b.name}`} disabled={money < b.price} onClick={() => act(game()?.buyBiz9(b.id))}>
+              <Ico n="key" size={15} /> Nunua</BigBtn>
+            <BigBtn label="Nenda kaone" onClick={() => game()?.goto9("biz9", b.id)}><Ico n="nav" size={15} /> Nenda</BigBtn>
+          </>}
+          <BigBtn label="Biashara zote" onClick={() => open("bizlist9", "bizlist9")}><Ico n="layers" size={15} /></BigBtn>
+        </PlaceCard>
+      </>
+    );
+  }
+  if (p.kind === "bizlist9") {
+    return (
+      <Sheet title="Biashara Zangu" sub={`Zinachuma ${tzs4(s.bizRate)}/saa · droo ${tzs4(s.tillTotal)}`}
         cash={hud.cash} close={close} accent="#0c3a2a">
         {Msg}
         <div className="space-y-2 p-4">
-          {p.kind === "bizlist9" && s.tillTotal > 1000 &&
-            <Btn tone="gold" label="Chukua pesa zote" onClick={() => act(game()?.collectBiz9())}>💰 Chukua droo zote · {tzs4(s.tillTotal)}</Btn>}
-          <div className={p.kind === "biz9" ? "" : "grid gap-2 sm:grid-cols-2"}>
-            {list.map((b) => {
+          {s.tillTotal > 1000 &&
+            <BigBtn gold label="Chukua pesa zote" onClick={() => act(game()?.collectBiz9())}>
+              <Ico n="wallet" size={15} /> Droo zote · {tzs4(s.tillTotal)}</BigBtn>}
+          <div className="grid gap-2 sm:grid-cols-2">
+            {BUSINESSES9.map((b) => {
               const o = ownedBiz(b.id);
               return (
-                <div key={b.id} className={`rounded-xl border p-3 ${o ? "border-[#1eb53a]/80 bg-[#0a1f12]/85" : "border-white/18 bg-white/[0.04]"}`}>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="text-[13.5px] font-black leading-tight text-white">{b.icon} {b.name}</div>
-                    <div className={`shrink-0 text-[12px] font-black ${o ? "text-[#7be495]" : "text-[#fcd116]"}`}>
-                      {o ? `Kiwango ${o.level}/5` : tzs4(b.price)}</div>
-                  </div>
-                  <div className="text-[10px] font-black uppercase tracking-widest text-white/60">{b.sub}</div>
-                  <p className="mt-1 text-[11.5px] font-semibold leading-snug text-white/80">{b.blurb}</p>
-                  {o ? <>
-                    <div className="mt-2 grid grid-cols-3 gap-2 text-center">
-                      {[[tzs4(o.till), "drooni sasa"], [`${tzs4(o.rate)}/saa`, "kipato"], [tzs4(o.earned), "jumla iliyochumwa"]].map(([a, c]) => (
-                        <div key={c} className="rounded-lg bg-white/[0.06] p-1.5">
-                          <div className="text-[11.5px] font-black text-[#7be495]">{a}</div>
-                          <div className="text-[8.5px] font-black uppercase tracking-widest text-white/55">{c}</div>
-                        </div>
-                      ))}
-                    </div>
-                    <div className="mt-2"><Bar label="Hali ya biashara" icon="🔧" v={o.condition} color="#3ddc8e" /></div>
-                    <div className="mt-1.5 text-[11px] font-bold text-white/80">
-                      👥 {b.staffNames.slice(0, o.staff).join(" · ") || "Hakuna wafanyakazi"}
-                      {o.level > 1 ? ` · ⬆️ ${b.upgradeNames[o.level - 2]}` : ""}
-                    </div>
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      <Btn tone="gold" label={`Chukua droo ya ${b.name}`} disabled={o.till < 1000} onClick={() => act(game()?.collectBiz9(b.id))}>💰 Chukua {tzs4(o.till)}</Btn>
-                      {o.level < 5 && <Btn label={`Boresha ${b.name}`} onClick={() => act(game()?.upgradeBiz9(b.id))}>
-                        ⬆️ {b.upgradeNames[o.level - 1]} · {tzs4(b.price * 0.42 * o.level)}</Btn>}
-                      {o.staff < b.staffNames.length && <Btn label={`Ajiri ${b.staffNames[o.staff]}`} onClick={() => act(game()?.hireBiz9(b.id))}>
-                        🤝 Ajiri {b.staffNames[o.staff]?.split(" (")[0]}</Btn>}
-                      <Btn label="Matengenezo" onClick={() => act(game()?.maintainBiz9(b.id))}>🔧 Tengeneza</Btn>
-                      <Btn label="Tangazo la redio" onClick={() => act(game()?.promoBiz9(b.id))}>📻 Tangazo +60%</Btn>
-                      <Btn label="GPS biashara" onClick={() => game()?.goto9("biz9", b.id)}>🧭</Btn>
-                    </div>
-                  </> : <>
-                    <div className="mt-1.5 text-[11px] font-black uppercase tracking-wider text-[#7be495]">
-                      Inaanza kuchuma ~{tzs4(b.base)}/saa · wafanyakazi {b.staffNames.length} · viwango 5
-                    </div>
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      <Btn tone="gold" label={`Nunua ${b.name}`} disabled={money < b.price} onClick={() => act(game()?.buyBiz9(b.id))}>
-                        🔑 Nunua{money < b.price ? ` · unahitaji ${tzs4(b.price - money)} zaidi` : ""}</Btn>
-                      <Btn label="GPS biashara" onClick={() => game()?.goto9("biz9", b.id)}>🧭 Nenda kaone</Btn>
-                    </div>
-                  </>}
-                </div>
+                <button key={b.id} type="button" aria-label={b.name} onClick={() => open("biz9", b.id)}
+                  className={`bc-btn flex items-center gap-3 rounded-2xl border p-3 text-left ${o ? "border-[#1eb53a]/70 bg-[#0a1f12]/85" : "border-white/14 bg-white/[0.04]"}`}>
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-white"
+                    style={{ background: `linear-gradient(150deg, ${b.color}, #0a0f16 130%)` }}>
+                    <Ico n={BIZ_ICON[b.id] ?? "shop"} size={23} sw={1.8} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13px] font-black text-white">{b.name}</span>
+                    <span className="block text-[10px] font-bold text-white/55">
+                      {o ? `${tzs4(o.rate)}/saa · droo ${tzs4(Math.floor(o.till))}` : `${tzs4(b.base)}/saa`}
+                    </span>
+                  </span>
+                  <span className={`shrink-0 text-[12px] font-black tabular-nums ${o ? "text-[#7be495]" : "text-[#fcd116]"}`}>
+                    {o ? `Lv ${o.level}` : tzs4(b.price)}</span>
+                </button>
               );
             })}
           </div>
-          {p.kind === "biz9" && <Btn label="Biashara zote" onClick={() => open("bizlist9", "bizlist9")}>🏪 Biashara zote nane</Btn>}
         </div>
       </Sheet>
     );
@@ -577,7 +636,7 @@ export function Panel9UI({ hud, game, on10 }: { hud: Hud; game: G; on10?: (v: "t
 
   // ---- gym ----
   if (p.kind === "gym9") return (
-    <Sheet title="🏋️ Chuma Gym" sub={p.id === "home" ? "Vyuma vya nyumbani — visingizio hakuna" : "Mkufunzi anasema: chuma hakidanganyi"} cash={hud.cash} close={close} accent="#3a0e14">
+    <Sheet title="Chuma Gym" sub={p.id === "home" ? "Vyuma vya nyumbani — visingizio hakuna" : "Mkufunzi anasema: chuma hakidanganyi"} cash={hud.cash} close={close} accent="#3a0e14">
       {Msg}
       <div className="space-y-3 p-4">
         {needs}
@@ -595,7 +654,7 @@ export function Panel9UI({ hud, game, on10 }: { hud: Hud; game: G; on10?: (v: "t
 
   // ---- barber & tattoos ----
   if (p.kind === "barber9") return (
-    <Sheet title="💈 Saluni ya Bongo" sub="Kinyozi anajua habari za mji zote — na fade yako" cash={hud.cash} close={close} accent="#2a0e22">
+    <Sheet title="Saluni ya Bongo" sub="Kinyozi anajua habari za mji zote — na fade yako" cash={hud.cash} close={close} accent="#2a0e22">
       {Msg}
       <div className="space-y-2 p-4">
         <div className="flex gap-1.5">
@@ -721,7 +780,7 @@ export function Panel9UI({ hud, game, on10 }: { hud: Hud; game: G; on10?: (v: "t
 
   // ---- family ----
   if (p.kind === "family9") return (
-    <Sheet title="🏡 Maisha ya Familia" sub={s.married ? `Baraka & Neema Mrema · furaha ${s.happiness}/100` : "Neema Shayo"} cash={hud.cash} close={close} accent="#5c1430">
+    <Sheet title="Maisha ya Familia" sub={s.married ? `Baraka & Neema Mrema · furaha ${s.happiness}/100` : "Neema Shayo"} cash={hud.cash} close={close} accent="#5c1430">
       {Msg}
       <div className="space-y-3 p-4">
         <div className="grid gap-2 sm:grid-cols-2">
