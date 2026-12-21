@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as RPE, typ
 import { api, type ApiResponse } from "./api";
 import { exitApp, exportTextFile, onAppBackground, onBackButton } from "./native";
 import {
-createGame, newInput, FRESH_START, ITEMS, CATALOG, OUTFIT_NAMES, DEFAULT_SETTINGS,
+createGame, newInput, FRESH_START, ITEMS, CATALOG, OUTFIT_NAMES, DEFAULT_SETTINGS, detectQuality11,
 type GameHandle, type Hud, type Settings, type StartState,
 } from "./game";
 import { ObjectiveHud, CutsceneUI, WeaponUI, PassedFailed, Panel4UI, PhoneUI } from "./ui4";
@@ -12,9 +12,9 @@ import { Panel7UI, Stage7Controls, Stage7Hud } from "./ui7";
 import { Panel8UI, Stage8Hud } from "./ui8";
 import { Panel9UI } from "./ui9";
 import {
-  Completion10, Credits10, Epilogue10UI, FpsMeter10, Help10, PhotoMode10, SaveSlots10,
-  Settings10, TROPHIES10, Trophies10, Tutorial10, trophiesEarned10,
-  type PhotoState10, type SlotInfo10, type Trophy10, type TutorialSignals10,
+Completion10, Credits10, Epilogue10UI, FpsMeter10, Help10, PhotoMode10, SaveSlots10,
+Settings10, TROPHIES10, Trophies10, Tutorial10, trophiesEarned10,
+type PhotoState10, type SlotInfo10, type Trophy10, type TutorialSignals10,
 } from "./ui10";
 import { VERSION10 } from "./story10";
 import load1 from "./assets/load1.webp";
@@ -86,7 +86,7 @@ const LOAD_STEPS = [
   "Testing lifts and stairwells", "Waking Baraka, Neema and Deo",
   "Plotting Kifaru's mall", "Stocking Salu's back room", "Charging Baraka's phone",
   "Lining up Zawadi's racers", "Opening Zawadi Customs", "Filling petrol stations", "Tuning Bongo Radio",
-  "Rigging Mzee Juma's dhow", "Sailing MV Bongoyo to the islands", "Growing the coral reef", "Fuelling Zuhura's Pwani Cub", "Sewing a kitenge parachute", "Paving Barabara Kuu to Mwanza", "Raising Bunge and the Clock Tower", "Balancing Bismarck Rock", "Waking the Mikumi pride", "Planting Msolwa's maize", "Fuelling MV Ukerewe", "Putting ten houses up for sale", "Opening Nyumbani Furniture", "Chalking Chuma Gym bars", "Cutting tanzanite rings", "Walking Simba the dog", "Polishing forty trophies", "Counting the honest 100%", "Backing up three save slots", "Loading the photo camera", "Writing the epilogue days", "Karibu nyumbani, Baraka — 1.0",
+  "Rigging Mzee Juma's dhow", "Sailing MV Bongoyo to the islands", "Growing the coral reef", "Fuelling Zuhura's Pwani Cub", "Sewing a kitenge parachute", "Paving Barabara Kuu to Mwanza", "Raising Bunge and the Clock Tower", "Balancing Bismarck Rock", "Waking the Mikumi pride", "Planting Msolwa's maize", "Fuelling MV Ukerewe", "Putting ten houses up for sale", "Opening Nyumbani Furniture", "Chalking Chuma Gym bars", "Cutting tanzanite rings", "Walking Simba the dog", "Polishing forty trophies", "Counting the honest 100%", "Backing up three save slots", "Loading the photo camera", "Writing the epilogue days", "Karibu nyumbani, Baraka — 1.1",
 ];
 
 function Logo({ size = "lg" }: { size?: "lg" | "sm" }) {
@@ -103,7 +103,7 @@ function Logo({ size = "lg" }: { size?: "lg" | "sm" }) {
           <span className="flex-1 bg-[#00a3dd]" />
         </div>
         <span className="text-[11px] font-extrabold uppercase tracking-[0.34em] text-white/90 [text-shadow:0_1px_6px_rgba(0,0,0,.9)]">
-          Tanzania&nbsp;·&nbsp;1.0
+          Tanzania&nbsp;·&nbsp;1.1
         </span>
       </div>
     </div>
@@ -202,7 +202,7 @@ function Loading({ onDone }: { onDone: () => void }) {
         </div>
         <div className="mt-2.5 flex justify-between text-[9.5px] font-bold uppercase tracking-[0.24em] text-white/45">
           <span>An original Tanzania open world</span>
-          <span className="hidden sm:inline">BONGO CITY 1.0 — Urithi umekamilika</span>
+          <span className="hidden sm:inline">BONGO CITY 1.1 — Uhalisia</span>
         </div>
       </div>
     </div>
@@ -524,7 +524,8 @@ function WorldMap({ game, onClose }: { game: () => GameHandle | null; onClose: (
   const ref = useRef<HTMLCanvasElement>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
-  const drag = useRef<{ id: number; x: number; y: number } | null>(null);
+  const drag = useRef<{ id: number; x: number; y: number; sx: number; sy: number } | null>(null);
+  const [wp, setWp] = useState<{ name: string; dist: number } | null>(() => game()?.waypoint11() ?? null);
   useEffect(() => {
     const cv = ref.current;
     if (!cv) return;
@@ -546,10 +547,10 @@ function WorldMap({ game, onClose }: { game: () => GameHandle | null; onClose: (
   ];
   return (
     <div className="absolute inset-0 z-30 flex flex-col bg-[#08111a]" style={{ animation: "bc-fadein .25s ease both" }}>
-      <div className="flex items-center justify-between gap-3 px-4 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
         <div>
           <h2 className="text-[16px] font-black uppercase italic leading-none text-white">Ramani · Tanzania — Barabara Kuu</h2>
-          <p className="mt-1 text-[9.5px] font-extrabold uppercase tracking-[0.2em] text-white/50">Dar hadi Mwanza · kila jengo linafunguka — zoom in for streets</p>
+          <p className="mt-1 text-[9.5px] font-extrabold uppercase tracking-[0.2em] text-white/50">Dar hadi Mwanza · gusa kuweka alama ya GPS · vuta na kuza</p>
         </div>
         <div className="flex items-center gap-2">
           <button type="button" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(0.7, z / 1.45))}
@@ -563,9 +564,33 @@ function WorldMap({ game, onClose }: { game: () => GameHandle | null; onClose: (
         </div>
       </div>
       <canvas ref={ref} className="min-h-0 w-full flex-1 touch-none" aria-label="World map of Bongo City"
-        onPointerDown={(e) => { drag.current = { id: e.pointerId, x: e.clientX - pan.x, y: e.clientY - pan.y }; (e.target as HTMLElement).setPointerCapture?.(e.pointerId); }}
+        onPointerDown={(e) => { drag.current = { id: e.pointerId, x: e.clientX - pan.x, y: e.clientY - pan.y, sx: e.clientX, sy: e.clientY }; (e.target as HTMLElement).setPointerCapture?.(e.pointerId); }}
         onPointerMove={(e) => { if (drag.current?.id === e.pointerId) setPan({ x: e.clientX - drag.current.x, y: e.clientY - drag.current.y }); }}
-        onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} />
+        onPointerUp={(e) => {
+          const d = drag.current; drag.current = null;
+          if (!d || Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 7) return;   // that was a pan
+          const r = (e.target as HTMLElement).getBoundingClientRect();
+          const base = Math.min(r.width / 2380, r.height / 1380) * zoom;
+          const x = (e.clientX - r.left - r.width / 2 - pan.x) / base - 650;
+          const z = (e.clientY - r.top - r.height / 2 - pan.y) / base - 170;
+          const q = game()?.setWaypoint11(x, z);
+          if (q) setWp(q);
+        }} onPointerCancel={() => { drag.current = null; }} />
+      <div className="flex flex-wrap items-center gap-2 px-4 pt-2">
+        {wp ? (
+          <>
+            <span className="rounded-full border border-[#38b6ff] bg-[#06283e] px-3.5 py-1.5 text-[11.5px] font-black text-[#aee2ff]">
+              📍 {wp.name} · {wp.dist >= 1000 ? `${(wp.dist / 1000).toFixed(1)} km` : `${wp.dist} m`} · GPS imewashwa
+            </span>
+            <button type="button" onClick={() => { game()?.clearWaypoint11(); setWp(null); }}
+              className="bc-btn rounded-full border border-white/35 px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-white">Ondoa alama</button>
+            <button type="button" onClick={onClose}
+              className="bc-btn rounded-full bg-[#38b6ff] px-4 py-1.5 text-[10px] font-black uppercase tracking-widest text-black">Twende ›</button>
+          </>
+        ) : (
+          <span className="text-[11px] font-extrabold text-white/65">📍 Gusa popote kwenye ramani kuweka alama — GPS itakuchorea njia ya barabarani.</span>
+        )}
+      </div>
       <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 px-4 py-2 pb-safe">
         {legend.map(([col, name]) => (
           <span key={name} className="flex items-center gap-1.5 text-[9.5px] font-extrabold uppercase tracking-wider text-white/70">
@@ -618,7 +643,7 @@ export function App() {
   const [menuArt, setMenuArt] = useState(0);
   const [save, setSave] = useState<Save | null>(null);
   const [saveLoaded, setSaveLoaded] = useState(false);
-  const [settings, setSettings] = useState<Settings>({ ...DEFAULT_SETTINGS });
+  const [settings, setSettings] = useState<Settings>({ ...DEFAULT_SETTINGS, quality: detectQuality11() });
   const [hud, setHud] = useState<Hud | null>(null);
   const [paused, setPaused] = useState(false);
   const [pauseView, setPauseView] = useState<"main" | "cheats" | "bag">("main");
@@ -735,7 +760,7 @@ export function App() {
     );
     gameRef.current = game;
     game.audioStart();
-    showToast("Karibu nyumbani — BONGO CITY 1.0. Kariakoo hadi Mwanza, kila mlango unafunguka.");
+    showToast("Karibu nyumbani — BONGO CITY 1.1 Uhalisia. Kariakoo hadi Mwanza, kila mlango unafunguka.");
     const auto = setInterval(() => { void persist(true); }, 25000);
     const onVis = () => { if (document.hidden) void persist(true); };
     document.addEventListener("visibilitychange", onVis);
@@ -1001,7 +1026,7 @@ export function App() {
               </div>
               <div className="hidden shrink-0 pb-1 text-right md:block">
                 <div className="text-[10px] font-extrabold uppercase tracking-[0.28em] text-white/55">Kariakoo to Mwanza · kila mlango unafunguka</div>
-                <div className="mt-1 text-[10px] font-extrabold uppercase tracking-[0.28em] text-[#fcd116]/90">BONGO CITY 1.0 · urithi umekamilika</div>
+                <div className="mt-1 text-[10px] font-extrabold uppercase tracking-[0.28em] text-[#fcd116]/90">BONGO CITY 1.1 · uhalisia na kasi</div>
               </div>
             </div>
           </div>
@@ -1015,10 +1040,12 @@ export function App() {
             onPointerMoveCapture={(e) => { if (e.buttons > 0) signal("cam"); }} />
 
           <div className={`pointer-events-none absolute left-3 top-3 transition-opacity sm:left-4 sm:top-4 ${hud?.s4.cutscene ? "opacity-0" : ""}`}>
-            <div className="relative h-[118px] w-[118px] sm:h-[138px] sm:w-[138px]">
-              <canvas ref={minimapRef} width={276} height={276} className="h-full w-full" aria-label="Minimap" />
+            <button type="button" aria-label="Fungua ramani — open the full map"
+              onClick={() => { signal("map"); setMapOpen(true); setPaused(true); }}
+              className="bc-btn pointer-events-auto relative block h-[118px] w-[118px] rounded-full sm:h-[138px] sm:w-[138px]">
+              <canvas ref={minimapRef} width={276} height={276} className="h-full w-full" aria-hidden />
               <div className="absolute inset-0 rounded-full border-2 border-white/45 shadow-[0_6px_22px_rgba(0,0,0,.55),inset_0_0_24px_rgba(0,0,0,.35)]" />
-            </div>
+            </button>
             <div className="mt-1.5 w-[118px] space-y-1 sm:w-[138px]">
               <div className="flex h-[7px] gap-[2px]" aria-label={`Health ${hud?.health ?? 100}`}>
                 {Array.from({ length: 10 }, (_, i) => (
@@ -1132,7 +1159,8 @@ export function App() {
             </div>
           )}
           {hud?.subtitle && !hud.panel && !hud.s4.cutscene && (
-            <div className="pointer-events-none absolute bottom-[15%] left-1/2 w-[min(620px,88vw)] -translate-x-1/2 text-center">
+            <div key={hud.subtitle} className="pointer-events-none absolute bottom-[15%] left-1/2 w-[min(620px,88vw)] -translate-x-1/2 text-center"
+              style={{ animation: `bc-subfade ${Math.min(6, Math.max(2.6, 1.6 + hud.subtitle.length / 17))}s ease both` }}>
               {hud.subtitleWho && (
                 <div className="text-[9px] font-black uppercase tracking-[0.26em] text-[#fcd116] [text-shadow:0_1px_6px_rgba(0,0,0,.95)]">{hud.subtitleWho}</div>
               )}
@@ -1204,8 +1232,8 @@ export function App() {
                   <div className="flex items-end gap-2.5">
                     <HoldBtn label="Sprint" sub={settings.toggleSprint ? "Run · gusa" : "Run"} size={58} onHold={(d) => { if (settings.toggleSprint) { if (d) input.sprint = !input.sprint; } else input.sprint = d; }}>
                       <Icon d="M5 5l7 7-7 7M12.5 5l7 7-7 7" size={20} fill={false} /></HoldBtn>
-                    <HoldBtn label="Aim — hold" sub="Lenga" size={72} className={hud?.s4.aiming ? "!border-[#fcd116] !bg-[#fcd116]/30" : "!border-white/60"}
-                      onHold={(d) => { input.aim = d; }}><span className="text-[24px] leading-none">◎</span></HoldBtn>
+                    <HoldBtn label={hud?.s4.weapon === "sniper" ? "Scope — tap to toggle" : "Aim — tap to toggle"} sub={hud?.s4.aiming ? "Lenga ✓" : "Lenga"} size={72} className={hud?.s4.aiming ? "!border-[#fcd116] !bg-[#fcd116]/30" : "!border-white/60"}
+                      onHold={(d) => { if (d) input.aim = !input.aim; }}><span className="text-[24px] leading-none">{hud?.s4.weapon === "sniper" ? "🔭" : "◎"}</span></HoldBtn>
                     <HoldBtn label="Fire" sub="Piga risasi" size={86} className="!border-[#ff5040]/85 !bg-[#5c1008]/45"
                       onHold={(d) => { input.fire = d; }}><span className="text-[30px] leading-none">🔫</span></HoldBtn>
                   </div>

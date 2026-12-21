@@ -269,11 +269,15 @@ export const SHOP_LINES: Record<string, { greet: string[]; buy: string[]; broke:
 // textures (all painted in code, cached)
 // ======================================================================
 const texCache = new Map<string, THREE.Texture>();
+let inTexScale11 = 1, inTexAniso11 = 4;
+export function setInteriorTextureBudget11(scale: number, aniso: number) { inTexScale11 = scale; inTexAniso11 = aniso; }
 export function canvasTex(w: number, h: number, draw: (c: CanvasRenderingContext2D, w: number, h: number) => void) {
-  const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
-  const c = cv.getContext("2d"); if (c) draw(c, w, h);
+  const cv = document.createElement("canvas");
+  cv.width = Math.max(16, Math.round(w * inTexScale11)); cv.height = Math.max(16, Math.round(h * inTexScale11));
+  const c = cv.getContext("2d");
+  if (c) { c.scale(cv.width / w, cv.height / h); draw(c, w, h); }
   const t = new THREE.CanvasTexture(cv);
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = inTexAniso11;
   return t;
 }
 function cached(key: string, make: () => THREE.Texture): THREE.Texture {
@@ -4846,7 +4850,7 @@ export function buildInterior(
   let doorX = 0, z1 = 6;
   let name = rec.name, sub = "", familyName = rec.name;
   const floors = isTower(rec) ? towerFloors(rec) : 0;
-  const qualityScale = ctx.quality === "low" ? 0.65 : ctx.quality === "medium" ? 0.85 : ctx.quality === "ultra" ? 1.15 : 1;
+  const qualityScale = ctx.quality === "low" ? 0.5 : ctx.quality === "medium" ? 0.75 : ctx.quality === "ultra" ? 1.1 : 0.95;
 
   if (isTower(rec)) {
     tower = towerFloor(b, rec, floor, floors, tvOn);

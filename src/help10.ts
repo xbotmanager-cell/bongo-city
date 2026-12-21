@@ -12,6 +12,7 @@ export const HELP_CATS10: { id: string; icon: string; label: string }[] = [
   { id: "nchi", icon: "🗺️", label: "Nchi Nzima" },
   { id: "maisha", icon: "🏡", label: "Maisha" },
   { id: "1.0", icon: "🏆", label: "1.0" },
+  { id: "1.1", icon: "🔥", label: "1.1 Uhalisia" },
 ];
 export const HELP10: HelpRow10[] = [
   { cat: "misingi", k: "Move", v: "Left joystick  ·  WASD on keyboard" },
@@ -36,7 +37,7 @@ export const HELP10: HelpRow10[] = [
   { cat: "hadithi", k: "Story", v: "Gold letter = next mission. Tap the gold button (T) to start; GPS and objectives guide you, checkpoints catch you" },
   { cat: "hadithi", k: "Cutscenes", v: "Voices in English, subtitles in Swahili. Choices matter — the story remembers. Skip any time" },
   { cat: "hadithi", k: "Mapenzi ❤️", v: "Meet Neema, Zawadi, Amina and Raha. Dates, gifts from Kariakoo, calls and texts; neglect has consequences" },
-  { cat: "hadithi", k: "Guns", v: "Salu's back room. Hold AIM (right mouse / K), FIRE (click / J), R reload, C crouch, 1–5 or Tab weapons" },
+  { cat: "hadithi", k: "Guns", v: "Salu's back room. Tap LENGA once — aim and the sniper scope stay open until you tap again (right mouse / K), FIRE (click / J), R reload, C crouch, 1–5 or Tab weapons" },
   { cat: "hadithi", k: "Robbing", v: "Gun out near a stall, shop, ATM or the bank, then IBA. Stay close, fill the bag, lose the polisi" },
   { cat: "hadithi", k: "Races", v: "🏁 markers: boulevard, Kariakoo, lighthouse, Posta at night, boda and daladala. Bet on yourself" },
   { cat: "hadithi", k: "Phone", v: "📱 at the top — story and replay, contacts, SMS, Simu Pesa, races, love" },
@@ -81,4 +82,13 @@ export const HELP10: HelpRow10[] = [
   { cat: "1.0", k: "Accessibility", v: "Bigger subtitles, reduced camera shake, reduced flashing, aim assist from off to strong, toggle sprint, and a camera that stops swinging behind the car if you'd rather hold it yourself." },
   { cat: "1.0", k: "Keyboard remapping ⌨️", v: "Settings → Vitufe. Tap a binding, press a key, and every system honours it — swimming, heists and the helicopter included. Arrow keys always keep working." },
   { cat: "1.0", k: "Tutorial 🎓", v: "Mafunzo teaches the first day by watching you do it: walk, look, drive, open the map and phone, go through a door, and follow the gold letter. It pays TZS 50,000 and you can run it again from Help." },
+  { cat: "1.1", k: "Kasi · Performance ⚡", v: "Every graphics mode now lives inside a phone frame budget, and a governor watches real frame times: if your phone struggles it trims resolution and draw distance, never the frame rate. First launch picks a tier your phone can hold; the FPS meter in Settings shows the honest numbers" },
+  { cat: "1.1", k: "Watu halisi 🧑🏿", v: "Painted faces, beards and makeup, real fingers, braids, cornrows, kofia and hijab, kitenge and football shirts. The cast acts in cutscenes now — expressions change with the line, listeners nod, and meals are scooped, chewed and talked over" },
+  { cat: "1.1", k: "Mji halisi 🌆", v: "Brick and plaster with balconies, laundry and AC units, cracked tarmac, power lines and posters, puddles and dust. Rain at night turns the boulevard into a mirror" },
+  { cat: "1.1", k: "Ajali 🚗💥", v: "Cars can't pass through buildings, trees, poles or stalls any more. Panels dent where you hit them, glass breaks, ramps launch you, and hard corners roll the car onto its roof — gas and steering rock it back" },
+  { cat: "1.1", k: "Moto na milipuko 🔥", v: "A wrecked car can catch fire, spread to its neighbours and explode in a chain. Fuel barrels cook off, crates smash, and the fire truck really comes with a hose. Repairs and insurance bring wrecks back" },
+  { cat: "1.1", k: "Majeruhi 🚑", v: "Hitting someone has consequences: a nudge leaves a limp, worse brings the ambulance with a covered stretcher, and the crowd remembers. Falling hurts too — water is kinder than tarmac" },
+  { cat: "1.1", k: "Ramani na GPS 📍", v: "Tap the minimap for the full map, then tap anywhere to drop a waypoint. The blue line routes over real roads, shows the distance, and lives alongside your mission objective. Shops, bank, hospital, polisi, garages, homes and businesses all carry icons" },
+  { cat: "1.1", k: "Silaha mpya 🔫", v: "Tembo .357 revolver, the suppressed Kabini Kimya and the belt-fed Mvua ya Risasi join Salu and Komba's shelves. Every gun differs in damage, rate, range, spread, recoil, sound and ammo — the weapon wheel shows the bars" },
+  { cat: "1.1", k: "Skrini safi ✨", v: "Subtitles fade once you've had time to read them, tutorial hints fold into a chip, and mission objectives minimize to an arrow and distance. Tap any chip to read it again" },
 ];

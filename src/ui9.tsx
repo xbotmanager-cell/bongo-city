@@ -6,8 +6,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { GameHandle, Hud } from "./game";
 import {
-  PROPERTIES9, FURNITURE9, BUSINESSES9, CAREERS9, RANK_XP9, HAIR9, BEARD9, DYE9,
-  TATTOOS9, PETS9, RINGS9, PROPOSAL_SPOTS9, WEDDINGS9, FAMILY_EVENTS9, HOME_DIMS9, slotsFor9,
+PROPERTIES9, FURNITURE9, BUSINESSES9, CAREERS9, RANK_XP9, HAIR9, BEARD9, DYE9,
+TATTOOS9, PETS9, RINGS9, PROPOSAL_SPOTS9, WEDDINGS9, FAMILY_EVENTS9, HOME_DIMS9, slotsFor9,
 } from "./story9";
 import { Sheet, tzs4 } from "./ui4";
 import { TROPHIES10, trophiesEarned10 } from "./ui10";

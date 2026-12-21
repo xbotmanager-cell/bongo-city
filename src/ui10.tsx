@@ -6,8 +6,8 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPE, type ReactNode } from "react";
 import { savePhoto, sharePhoto } from "./native";
 import {
-  BOAT_RACES7, DIFFICULTY10, EPILOGUE10, HEISTS, MISSIONS, QUALITY10, RACES,
-  type GameHandle, type Hud, type Quality, type Settings,
+BOAT_RACES7, DIFFICULTY10, EPILOGUE10, HEISTS, MISSIONS, QUALITY10, RACES,
+type GameHandle, type Hud, type Quality, type Settings,
 } from "./game";
 import { CREDITS10, KEY_ACTIONS10, VERSION10, keyName10 } from "./story10";
 import { HELP10, HELP_CATS10 } from "./help10";
@@ -990,6 +990,26 @@ export function Tutorial10({ hud, signals, onDone, onExit }: {
   }, [hud, signals, step]);
 
   const t = TUTORIAL10[Math.min(step, TUTORIAL10.length - 1)] ?? TUTORIAL10[0]!;
+  // A hint shouldn't sit on the city. It reads, then folds to a chip.
+  const [open, setOpen] = useState(true);
+  useEffect(() => {
+    setOpen(true);
+    const q = setTimeout(() => setOpen(false), 7000);
+    return () => clearTimeout(q);
+  }, [step]);
+  useEffect(() => {
+    if (!open) return;
+    const q = setTimeout(() => setOpen(false), 7000);
+    return () => clearTimeout(q);
+  }, [open]);
+  if (!open) return (
+    <button type="button" onClick={() => setOpen(true)} aria-label={`Mafunzo: ${t.sw}. Gusa kusoma`}
+      className="bc-btn absolute left-1/2 top-2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-[#fcd116]/80 bg-[#12100a]/90 py-1.5 pl-2 pr-3.5 shadow-xl">
+      <span aria-hidden>{t.icon}</span>
+      <span className="text-[11px] font-black uppercase tracking-wide text-white">{t.sw}</span>
+      <span className="text-[9px] font-black text-[#f5d76e]">{Math.min(step + 1, TUTORIAL10.length)}/{TUTORIAL10.length}</span>
+    </button>
+  );
   return (
     <div className="pointer-events-none absolute left-1/2 top-2 z-20 w-[min(440px,92vw)] -translate-x-1/2" style={{ animation: "bc-fadein .3s ease both" }}>
       <div className="pointer-events-auto rounded-2xl border border-[#fcd116]/70 bg-[#12100a]/92 p-3.5 shadow-[0_14px_44px_rgba(0,0,0,.6)] backdrop-blur">

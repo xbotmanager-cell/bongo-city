@@ -1,8 +1,8 @@
 {
   "name": "bongo-city",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "BONGO CITY 1.0 — an original open-world Tanzania in Three.js, wrapped as a real Android app with Capacitor. Fully offline; saves stay on the device.",
+  "description": "BONGO CITY 1.1 (Uhalisia) — an original open-world Tanzania in Three.js, wrapped as a real Android app with Capacitor. Fully offline; saves stay on the device.",
   "type": "module",
   "engines": {
     "node": ">=24.0.0"

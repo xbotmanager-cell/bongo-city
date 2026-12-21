@@ -29,10 +29,34 @@ export const loveLabel = (v: number, gf: boolean) =>
 // ---------------- objectives, race, robbery ----------------
 export function ObjectiveHud({ hud }: { hud: Hud }) {
   const s = hud.s4;
+  // The objective reads itself out, then gets out of the way. Tap the
+  // chip any time to read it again; it folds itself back up.
+  const [open, setOpen] = useState(true);
+  useEffect(() => {
+    setOpen(true);
+    const t = setTimeout(() => setOpen(false), 6500);
+    return () => clearTimeout(t);
+  }, [s.objective]);
+  useEffect(() => {
+    if (!open) return;
+    const t = setTimeout(() => setOpen(false), 6500);
+    return () => clearTimeout(t);
+  }, [open]);
   if (s.cutscene) return null;
   return (
     <>
-      {s.objective && (
+      {s.objective && !open && (
+        <button type="button" onClick={() => setOpen(true)} aria-label={`Lengo: ${s.objective}. Gusa kusoma tena`}
+          className="bc-btn absolute left-3 top-[19%] flex items-center gap-1.5 rounded-full border border-[#fcd116]/80 bg-black/65 py-1.5 pl-2 pr-3 shadow-xl backdrop-blur-[3px] sm:left-5">
+          <span className="flex h-6 w-6 items-center justify-center rounded-full border border-[#fcd116]/70 text-[11px] text-[#fcd116]"
+            style={{ transform: `rotate(${s.objDir}rad)` }} aria-hidden>▲</span>
+          <span className="text-[11px] font-black tabular-nums text-[#fcd116]">
+            {s.objDist >= 1000 ? `${(s.objDist / 1000).toFixed(1)} km` : `${s.objDist} m`}
+          </span>
+          {s.timer > 0 && <span className={`text-[11px] font-black tabular-nums ${s.timer < 20 ? "text-[#ff6a5e]" : "text-white/85"}`}>⏱ {fmtTime(s.timer)}</span>}
+        </button>
+      )}
+      {s.objective && open && (
         <div className="pointer-events-none absolute left-3 top-[19%] max-w-[min(340px,58vw)] sm:left-5" style={{ animation: "bc-obj .4s ease both" }} key={s.objective}>
           {s.missionTitle && (
             <div className="mb-0.5 text-[9.5px] font-black uppercase tracking-[0.28em] text-[#fcd116] [text-shadow:0_1px_8px_rgba(0,0,0,.95)]">{s.missionTitle}</div>
@@ -115,7 +139,32 @@ export function ObjectiveHud({ hud }: { hud: Hud }) {
           )}
         </>
       )}
-      {s.aiming && (
+      {s.aiming && s.weapon === "sniper" && (
+        <div className="pointer-events-none absolute inset-0 z-10" aria-hidden
+          style={{ background: "radial-gradient(circle at 50% 50%, transparent 0 31vmin, rgba(0,0,0,.55) 34vmin, #000 38vmin)" }}>
+          <svg className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" width="72vmin" height="72vmin" viewBox="0 0 400 400">
+            <circle cx="200" cy="200" r="172" fill="none" stroke="rgba(0,0,0,.9)" strokeWidth="10" />
+            <circle cx="200" cy="200" r="166" fill="none" stroke="rgba(160,220,255,.35)" strokeWidth="1.5" />
+            <g stroke="rgba(10,14,10,.92)" strokeWidth="2">
+              <line x1="200" y1="34" x2="200" y2="366" /><line x1="34" y1="200" x2="366" y2="200" />
+            </g>
+            <g stroke="rgba(10,14,10,.92)" strokeWidth="5">
+              <line x1="200" y1="34" x2="200" y2="110" /><line x1="200" y1="290" x2="200" y2="366" />
+              <line x1="34" y1="200" x2="110" y2="200" /><line x1="290" y1="200" x2="366" y2="200" />
+            </g>
+            {[140, 160, 180, 220, 240, 260].map((v) => (
+              <g key={v} stroke="rgba(10,14,10,.9)" strokeWidth="2">
+                <line x1={v} y1="194" x2={v} y2="206" /><line x1="194" y1={v} x2="206" y2={v} />
+              </g>
+            ))}
+            <circle cx="200" cy="200" r="3" fill={s.locked ? "#ff2a14" : "rgba(10,14,10,.9)"} />
+          </svg>
+          <span className="absolute bottom-[13%] left-1/2 -translate-x-1/2 rounded-full bg-black/70 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-[#aee2ff]">
+            🔭 Darubini · gusa LENGA kufunga
+          </span>
+        </div>
+      )}
+      {s.aiming && s.weapon !== "sniper" && (
         <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" aria-hidden>
           <svg width="46" height="46" viewBox="0 0 46 46">
             <g stroke={s.locked ? "#ff2a14" : "rgba(255,255,255,.92)"} strokeWidth="2.2" strokeLinecap="round" style={{ filter: "drop-shadow(0 1px 3px rgba(0,0,0,.9))" }}>
@@ -224,6 +273,17 @@ export function WeaponUI({ hud, game }: { hud: Hud; game: G }) {
               <div className="text-[30px] leading-none">{w.icon}</div>
               <div className="mt-1 text-[12px] font-black uppercase tracking-widest text-[#fcd116]">{w.name}</div>
               <div className="text-[9.5px] font-bold leading-tight text-white/60">{w.note}</div>
+              {w.mag > 0 && (
+                <div className="mt-1.5 space-y-1 text-left">
+                  {([["Nguvu", Math.min(1, w.dmg * w.pellets / 160)], ["Kasi", Math.min(1, 0.12 / Math.max(0.05, w.rate))], ["Umbali", Math.min(1, w.range / 170)], ["Usahihi", Math.max(0.08, 1 - w.spread * 12)]] as [string, number][]).map(([n, v]) => (
+                    <div key={n} className="flex items-center gap-1.5">
+                      <span className="w-12 text-[8px] font-black uppercase tracking-wider text-white/55">{n}</span>
+                      <span className="h-[5px] flex-1 overflow-hidden rounded-full bg-white/15"><span className="block h-full bg-[#fcd116]" style={{ width: `${v * 100}%` }} /></span>
+                    </div>
+                  ))}
+                  <div className="pt-0.5 text-center text-[8.5px] font-black uppercase tracking-widest text-white/55">{w.ammo} · {w.auto ? "auto" : "moja moja"} · mag {w.mag}</div>
+                </div>
+              )}
             </div>
             {owned.map((x, i) => {
               const ang = (i / owned.length) * Math.PI * 2 - Math.PI / 2;

@@ -112,6 +112,8 @@ body { font-family: Archivo, system-ui, sans-serif; background:#06090d; overscro
    every HUD layer steps aside so the viewfinder is really a viewfinder. */
 .bc-photo-on > *:not(:first-child):not(.bc-photo-ui) { display: none !important; }
 
+@keyframes bc-subfade { 0%{opacity:0; transform:translate(-50%,6px);} 7%{opacity:1; transform:translate(-50%,0);} 84%{opacity:1;} 100%{opacity:0;} }
+
 /* Standalone shell (the Muse space SDK used to provide this): the game
    root is fixed inset-0 at 100dvh, the page itself never scrolls, and
    safe-area insets come from the real device via viewport-fit=cover. */

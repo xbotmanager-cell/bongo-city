@@ -5,7 +5,7 @@
 // writeSave, restoreBackup, clearSave), so App.tsx never noticed the move.
 // The Zod schema below is the server's schema verbatim: it stays the judge
 // of what a valid save is, and because every stage added its fields with
-// defaults, a Stage 1 save still loads in 1.0 — including one exported
+// defaults, a Stage 1 save still loads in 1.1 — including one exported
 // from the web version and imported here.
 //
 // Storage: Capacitor Filesystem (app-private Data directory) in the

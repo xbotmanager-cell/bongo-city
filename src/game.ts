@@ -7,7 +7,7 @@
 // bridge to a lighthouse island. No third-party game assets anywhere.
 import * as THREE from "three";
 import {
-buildInterior, isOpen, isTower, openingHours, towerFloors, atmMachine, sayIn, interiorTextureJobs,
+buildInterior, isOpen, isTower, openingHours, towerFloors, atmMachine, sayIn, interiorTextureJobs, setInteriorTextureBudget11,
 ITEMS, CATALOG, OUTFITS, SHOP_LINES, SHOP_LINES_EN, HAGGLE_LINES, kangaTex,
 type BuildingRec, type BuildingKind, type InteriorInstance, type Line, type Spot,
 } from "./interiors";
@@ -18,17 +18,30 @@ SMS_BANK, repTitle, type Scene, type SceneLine, type Line4, type Step4, type Mis
 import { GANGS, TURFS, turfById, HEISTS, HEIST_CREW, DEALER_ITEMS, type Turf5, type Heist5 } from "./story5";
 import { PAINTS, FINISHES, RIMS, SPOILERS, NEONS, UPGRADES, SHOWROOM, RADIO } from "./story6";
 import { CRAFTS7, craftDef7, FISH7, fishById7, FERRY_STOPS7, BOAT_RACES7 } from "./story7";
-import { TOWNS8, REGIONS8, HIGHWAYS8, LOCS8, BUS_STOPS8, AIR_STOPS8, LAKE_FERRY8,
-  JOBS8, COLLECT8, SPECIES8, type Town8, type TravelStop8 } from "./story8";
-import { PROPERTIES9, property9, FURNITURE9, furniture9, BUSINESSES9, business9, CAREERS9, career9,
-  RANK_XP9, HAIR9, BEARD9, DYE9, TATTOOS9, PETS9, petDef9, RINGS9, PROPOSAL_SPOTS9, WEDDINGS9,
-  FAMILY_EVENTS9, HOME_DIMS9, slotsFor9, type Property9 } from "./story9";
+import {
+TOWNS8, REGIONS8, HIGHWAYS8, LOCS8, BUS_STOPS8, AIR_STOPS8, LAKE_FERRY8,
+JOBS8, COLLECT8, SPECIES8, type Town8, type TravelStop8
+} from "./story8";
+import {
+PROPERTIES9, property9, FURNITURE9, furniture9, BUSINESSES9, business9, CAREERS9, career9,
+RANK_XP9, HAIR9, BEARD9, DYE9, TATTOOS9, PETS9, petDef9, RINGS9, PROPOSAL_SPOTS9, WEDDINGS9,
+FAMILY_EVENTS9, HOME_DIMS9, slotsFor9, type Property9
+} from "./story9";
+import { EPILOGUE10, epilogue10 } from "./story10";
+import {
+mulberryR, mergeGeos, castFaceTex, streetFaceTex, facePatch, skinMaterial, earsMesh,
+handGroup, hairGroup, hairMaterial, earringsMesh, clothingMaterial, trousersMaterial,
+shoeGroup, drawFacadeR, drawAsphalt, wearPaint, drawDirt, roofTexR, woodTexR,
+sidewalkTexR, grassGroundTexR, grassTuftTexR, cloudTexR, posterTexR, crateTexR,
+barrelTexR, headlightTexR, taillightTexR, grilleTexR, tireTexR, sidewallTexR,
+carGlassMaterial, carDetailGroup, ParticlePool, makeSkyDome, makeEnvironment, setTextureBudget11,
+type HairStyle, type TopKind, type BeardStyle, type Mood11,
+} from "./realism";
 export { PROPERTIES9, FURNITURE9, BUSINESSES9, CAREERS9, HAIR9, BEARD9, DYE9, TATTOOS9, PETS9, RINGS9, WEDDINGS9, FAMILY_EVENTS9 };
 export { TOWNS8, REGIONS8, HIGHWAYS8, BUS_STOPS8, AIR_STOPS8, LAKE_FERRY8, JOBS8, COLLECT8, SPECIES8 };
 export { CRAFTS7, FISH7, FERRY_STOPS7, BOAT_RACES7 };
 export { PAINTS, FINISHES, RIMS, SPOILERS, NEONS, UPGRADES, SHOWROOM, RADIO };
 export { GANGS, TURFS, HEISTS, HEIST_CREW, DEALER_ITEMS };
-import { EPILOGUE10, epilogue10 } from "./story10";
 export { CAST, GIRLS, GIRL_INFO, WEAPONS, RACES, MISSIONS, DATE_ACTIVITIES, repTitle };
 export { EPILOGUE10 };
 
@@ -59,17 +72,45 @@ export const DEFAULT_SETTINGS: Settings = {
  *  table, and applyQuality reads the same numbers — no marketing gap. */
 export const QUALITY10: Record<Quality, {
   label: string; dpr: number; shadow: number; shadowEvery: number; fog: number;
-  cull: number; npcs: number; traffic: number; blurb: string;
+  cull: number; npcs: number; traffic: number; detail: number; peopleDetail: number;
+  particles: number; grass: number; blurb: string;
 }> = {
-  low: { label: "Low", dpr: 1, shadow: 0, shadowEvery: 0, fog: 0.78, cull: 500, npcs: 14, traffic: 7,
-    blurb: "For older phones. Shadows off, shorter view, calmer streets — the whole game, honestly lighter." },
-  medium: { label: "Medium", dpr: 1.5, shadow: 1024, shadowEvery: 2, fog: 1, cull: 640, npcs: 23, traffic: 11,
-    blurb: "The 1.0 default. Real shadows at half rate, full streets, dynamic resolution keeps it smooth." },
-  high: { label: "High", dpr: 2, shadow: 1536, shadowEvery: 1, fog: 1.22, cull: 760, npcs: 30, traffic: 15,
-    blurb: "Strong phones and laptops. Sharper image, shadows every frame, you can see further down the road." },
-  ultra: { label: "Ultra", dpr: 2.5, shadow: 2048, shadowEvery: 1, fog: 1.5, cull: 920, npcs: 36, traffic: 18,
-    blurb: "Desktop or a flagship. Full resolution, 2048px shadows, Kilimanjaro weather. It will heat a phone." },
+  // 1.1 performance rebuild. Lupin's Infinix said it plainly: the old
+  // Low still drew a whole city at full resolution, and High was a
+  // slideshow. Now every tier lives inside a phone frame budget — the
+  // numbers below really cut resolution, draw distance, population,
+  // detail and particles, and the auto-performance governor underneath
+  // protects smoothness even when a tier is too ambitious for the phone
+  // it's running on. No mode is allowed to be slow.
+  low: { label: "Low", dpr: 1, shadow: 0, shadowEvery: 0, fog: 0.42, cull: 155, npcs: 10, traffic: 5,
+    detail: 26, peopleDetail: 20, particles: 0.35, grass: 0,
+    blurb: "Super smooth above all. Soft blob shadows, close fog, calm streets, small textures — the whole game, honestly light." },
+  medium: { label: "Medium", dpr: 1.25, shadow: 768, shadowEvery: 3, fog: 0.6, cull: 215, npcs: 14, traffic: 7,
+    detail: 42, peopleDetail: 32, particles: 0.65, grass: 500,
+    blurb: "Balanced for everyday phones. Real shadows at a third rate, fuller streets, and the governor keeps it smooth." },
+  high: { label: "High", dpr: 1.6, shadow: 1280, shadowEvery: 2, fog: 0.78, cull: 275, npcs: 20, traffic: 10,
+    detail: 64, peopleDetail: 48, particles: 1, grass: 1000,
+    blurb: "Sharper and further, still inside the budget. If your phone can't hold it, the governor trims resolution and distance, never the frame rate." },
+  ultra: { label: "Ultra", dpr: 2, shadow: 2048, shadowEvery: 1, fog: 0.98, cull: 350, npcs: 26, traffic: 13,
+    detail: 90, peopleDetail: 72, particles: 1.3, grass: 1400,
+    blurb: "The prettiest the city gets. On a modest phone the governor will quietly spend that beauty where it shows and keep the game smooth." },
 };
+/** First launch picks a tier the phone can actually hold. Low-end
+ *  Android (few cores, little RAM, a 720p-class screen) starts on Low;
+ *  nobody should have to discover the settings menu through a slideshow. */
+export function detectQuality11(): Quality {
+  try {
+    const nav = navigator as Navigator & { deviceMemory?: number };
+    const touch = window.matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
+    if (!touch) return "high";
+    const mem = nav.deviceMemory ?? 4;
+    const cores = nav.hardwareConcurrency ?? 4;
+    const px = Math.max(window.screen.width, window.screen.height) * (window.devicePixelRatio || 1);
+    if (mem <= 4 || cores <= 6 || px <= 1750) return "low";
+    if (mem <= 6 || cores <= 8) return "medium";
+    return "high";
+  } catch { return "medium"; }
+}
 /** Difficulty multipliers, applied where the damage, heat and hunger
  *  actually happen — never by quietly moving goalposts. */
 export const DIFFICULTY10: Record<Difficulty10, { label: string; sw: string; damage: number; heat: number; bust: number; needs: number; pay: number; blurb: string }> = {
@@ -341,6 +382,20 @@ export const OUTFIT_NAMES: Record<string, string> = {
 };
 
 interface Collider { x: number; z: number; hw: number; hd: number }
+// 1.1 Uhalisia state, attached lazily so no constructor had to change
+export interface VehR11 {
+  fire: number; fireT: number; heat: number; wreck: boolean; explodeT: number;
+  y: number; vy: number; pitch: number; pitchV: number; roll: number; rollV: number;
+  upsideDown: boolean; airT: number; charred: boolean; emitAcc: number; rampT: number;
+  spinV: number; glassGone: boolean;
+  origPos?: Float32Array;
+  savedMats?: Map<THREE.Mesh, THREE.Material | THREE.Material[]>;
+}
+export interface PersonR11 {
+  dead: boolean; serious: boolean; limp: number; vy: number; y: number;
+  spinV: number; rollV: number; fallDir: number; seed: number; response: boolean;
+  deadT: number; twitch: number;
+}
 interface Vehicle {
   group: THREE.Group; name: string; heading: number; vx: number; vz: number;
   wheels: { m: THREE.Object3D; front: boolean }[]; steerVis: number;
@@ -354,6 +409,7 @@ interface Vehicle {
   kind6?: string; fuel6?: number; ownedId?: string; paintMat?: THREE.MeshPhysicalMaterial;
   base6?: { maxSpeed: number; accel: number; grip: number }; mods6?: THREE.Group; cockpit6?: THREE.Group;
   siren6?: boolean;
+  r11?: VehR11;      // 1.1 Uhalisia: fire, wreck, airborne, deformation
 }
 export interface TrafficAi {
   active: boolean; xi: number; zi: number; dx: number; dz: number; speed: number;
@@ -380,11 +436,14 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 // ---------- canvas textures ----------
+let texScale11 = 1, texAniso11 = 4;
 function canvasTex(w: number, h: number, draw: (c: CanvasRenderingContext2D, w: number, h: number) => void) {
-  const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
-  const c = cv.getContext("2d"); if (c) draw(c, w, h);
+  const cv = document.createElement("canvas");
+  cv.width = Math.max(16, Math.round(w * texScale11)); cv.height = Math.max(16, Math.round(h * texScale11));
+  const c = cv.getContext("2d");
+  if (c) { c.scale(cv.width / w, cv.height / h); draw(c, w, h); }
   const t = new THREE.CanvasTexture(cv);
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = texAniso11;
   return t;
 }
 function noise(c: CanvasRenderingContext2D, w: number, h: number, n: number, alpha: number) {
@@ -415,39 +474,11 @@ function facade(styleName: string, floors: number, cols: number): THREE.Texture 
   const s = STYLES[styleName] ?? STYLES.cream as FacadeStyle;
   const W = 256, H = clamp(floors * 42, 128, 640);
   const tex = canvasTex(W, H, (c) => {
-    c.fillStyle = s.base; c.fillRect(0, 0, W, H);
-    noise(c, W, H, 900, 0.05);
-    const fh = H / floors, cw = W / cols;
-    for (let f = 0; f < floors; f++) {
-      const y = f * fh;
-      c.fillStyle = s.trim; c.fillRect(0, y + fh - 3, W, 3);
-      for (let i = 0; i < cols; i++) {
-        const x = i * cw + cw * 0.24, ww = cw * 0.52, wy = y + fh * 0.18, wh = fh * 0.56;
-        const lit = rng() > 0.72;
-        const grad = c.createLinearGradient(x, wy, x + ww, wy + wh);
-        grad.addColorStop(0, lit ? "#ffd98a" : s.glass);
-        grad.addColorStop(0.55, lit ? "#e8a94e" : s.glass2);
-        grad.addColorStop(1, s.glass2);
-        c.fillStyle = "#141a1f"; c.fillRect(x - 2, wy - 2, ww + 4, wh + 4);
-        c.fillStyle = grad; c.fillRect(x, wy, ww, wh);
-        c.fillStyle = "rgba(255,255,255,0.35)";
-        c.beginPath(); c.moveTo(x, wy + wh); c.lineTo(x + ww * 0.45, wy); c.lineTo(x + ww * 0.7, wy); c.lineTo(x + ww * 0.25, wy + wh); c.fill();
-        c.fillStyle = "rgba(20,26,31,0.8)"; c.fillRect(x + ww / 2 - 1, wy, 2, wh);
-        if (s.balcony && f < floors - 0 && rng() > 0.35) {
-          c.fillStyle = "rgba(30,34,38,0.85)";
-          for (let b = 0; b < 7; b++) c.fillRect(x - 3 + b * (ww + 6) / 6, wy + wh * 0.55, 2, wh * 0.5);
-          c.fillRect(x - 4, wy + wh * 0.55, ww + 8, 3);
-        }
-        if (s.ac && rng() > 0.55) {
-          c.fillStyle = "#d8d8d2"; c.fillRect(x + ww - 12, wy + wh + 2, 13, 9);
-          c.fillStyle = "#9a9a94"; c.beginPath(); c.arc(x + ww - 5.5, wy + wh + 6.5, 3.4, 0, 7); c.fill();
-        }
-      }
-    }
-    // ground floor shadow band
-    const g2 = c.createLinearGradient(0, H - fh, 0, H);
-    g2.addColorStop(0, "rgba(0,0,0,0)"); g2.addColorStop(1, "rgba(0,0,0,0.35)");
-    c.fillStyle = g2; c.fillRect(0, H - fh, W, fh);
+    // 1.1: brick, plaster, curtains, laundry, curtain-wall glass — and a
+    // seeded rng per cache key, so a wall is the same wall every load
+    // and the shared world rng doesn't shift the rest of the city.
+    let seed = 0; for (const ch of key) seed = (seed * 31 + ch.charCodeAt(0)) | 0;
+    drawFacadeR(c, W, H, styleName, s, floors, cols, mulberryR(seed));
   });
   facadeCache.set(key, tex);
   return tex;
@@ -667,6 +698,9 @@ class AudioEngine {
     if (kind === "shotgun") { this.noiseHit(0.28, 0.85 * vol, 900); this.tone(68, 0.3, "sine", 0.55 * vol, -30); this.noiseHit(0.05, 0.6 * vol, 6000); }
     else if (kind === "rifle") { this.noiseHit(0.16, 0.7 * vol, 1800); this.tone(92, 0.18, "sine", 0.4 * vol, -45); this.noiseHit(0.04, 0.55 * vol, 8000); }
     else if (kind === "smg") { this.noiseHit(0.09, 0.5 * vol, 2400); this.tone(120, 0.1, "sine", 0.28 * vol, -60); }
+    else if (kind === "revolver") { this.noiseHit(0.2, 0.8 * vol, 1300); this.tone(78, 0.24, "sine", 0.5 * vol, -35); this.noiseHit(0.04, 0.6 * vol, 9000); }
+    else if (kind === "carbine") { this.noiseHit(0.07, 0.34 * vol, 900); this.tone(160, 0.08, "sine", 0.2 * vol, -70); }
+    else if (kind === "lmg") { this.noiseHit(0.18, 0.78 * vol, 1100); this.tone(64, 0.2, "sine", 0.52 * vol, -25); }
     else { this.noiseHit(0.12, 0.62 * vol, 2000); this.tone(105, 0.14, "sine", 0.35 * vol, -50); this.noiseHit(0.035, 0.5 * vol, 9000); }
     // the city answers: a soft slap-back off the buildings
     setTimeout(() => this.noiseHit(0.14, 0.12 * vol, 700), 110);
@@ -763,6 +797,14 @@ class AudioEngine {
   touchdown() { this.noiseHit(0.16, 0.3, 600); this.tone(80, 0.2, "sine", 0.25, -24); }
   gull() { const f = 1400 + Math.random() * 500; this.tone(f, 0.16, "sawtooth", 0.035, -f * 0.35); setTimeout(() => this.tone(f * 0.9, 0.2, "sawtooth", 0.03, -f * 0.3), 180); }
   volleyball() { this.noiseHit(0.07, 0.16, 900); this.tone(190, 0.09, "sine", 0.1, -60); }
+  glassBreak(vol = 1) { for (let i = 0; i < 7; i++) setTimeout(() => { this.noiseHit(0.09, 0.16 * vol, 7200); this.tone(2600 + Math.random() * 2400, 0.14, "sine", 0.05 * vol); }, i * 34); }
+  metalGroan(vol = 1) { this.tone(96 + Math.random() * 50, 0.55, "sawtooth", 0.07 * vol, -46); this.noiseHit(0.3, 0.1 * vol, 700); }
+  fireCrackle(vol = 1) { this.noiseHit(0.05, 0.12 * vol, 2600 + Math.random() * 2400); if (Math.random() < 0.4) setTimeout(() => this.noiseHit(0.04, 0.09 * vol, 4200), 50 + Math.random() * 90); }
+  fireWhoomp(vol = 1) { this.noiseHit(0.8, 0.34 * vol, 480); this.tone(58, 0.8, "sine", 0.3 * vol, -18); setTimeout(() => this.noiseHit(0.6, 0.16 * vol, 1600), 90); }
+  skid(vol = 1) { this.noiseHit(0.34, 0.13 * vol, 3000); this.tone(880 + Math.random() * 300, 0.3, "sawtooth", 0.028 * vol, -260); }
+  bodyThud(vol = 1) { this.noiseHit(0.16, 0.3 * vol, 300); this.tone(70, 0.2, "sine", 0.26 * vol, -22); }
+  waterJet(vol = 1) { this.noiseHit(0.5, 0.07 * vol, 5200); }
+  alarmChirp() { [0, 160].forEach((t) => setTimeout(() => this.tone(2093, 0.08, "square", 0.05), t)); }
   dispose() { this.horn(false); this.engine(false); void this.ctx?.close().catch(() => undefined); }
 }
 
@@ -786,6 +828,9 @@ export interface GameHandle {
   closePanel: () => void;
   liftTo: (floor: number) => void;
   drawWorldMap: (c: CanvasRenderingContext2D, w: number, h: number, zoom: number, panX: number, panY: number) => void;
+  setWaypoint11: (x: number, z: number) => { name: string; dist: number };
+  clearWaypoint11: () => void;
+  waypoint11: () => { x: number; z: number; name: string; dist: number } | null;
   // Stage 4
   action4: () => void;
   skipScene: () => void;
@@ -935,6 +980,30 @@ export function createGame(
   };
   const colliders: Collider[] = [];
   const vehicles: Vehicle[] = [];
+  // ---- 1.1 auto-performance governor -----------------------------------
+  // The quality tier sets the ambition; this keeps the promise. If frames
+  // run long it spends resolution first, then draw distance, then real
+  // shadows — and it gives everything back when there's headroom. That's
+  // how Ultra on an Infinix stays a game instead of a slideshow.
+  const perf11 = { cullMul: 1, shadows: true, level: 0, checkedAt: 0, calm: 0 };
+  // Every light in the scene costs every lit pixel, even at intensity
+  // zero. Tier lights simply don't exist below their tier.
+  const tierLights11: { l: THREE.Light; min: number }[] = [];
+  texScale11 = settings.quality === "low" ? 0.6 : settings.quality === "medium" ? 0.8 : 1;
+  texAniso11 = settings.quality === "low" ? 1 : settings.quality === "medium" ? 2 : 4;
+  setTextureBudget11(texScale11, texAniso11);
+  setInteriorTextureBudget11(texScale11, texAniso11);
+  const drawDist11 = () => qual10().cull * perf11.cullMul;
+  const blobShadows11: THREE.Mesh[] = [];
+  const blobGeo11 = new THREE.CircleGeometry(1, 18);
+  const blobMat11 = new THREE.MeshBasicMaterial({ color: 0x0a0d10, transparent: true, opacity: 0.34, depthWrite: false });
+  function blobShadow11(parent: THREE.Object3D, rx: number, rz: number, y = 0.03) {
+    const m = new THREE.Mesh(blobGeo11, blobMat11);
+    m.rotation.x = -Math.PI / 2; m.position.y = y; m.scale.set(rx, rz, 1);
+    m.renderOrder = 1; m.visible = false;
+    parent.add(m); blobShadows11.push(m);
+    return m;
+  }
 
   // ======================================================================
   // STAGE 7 GEOGRAPHY — one signed-distance coastline drives everything:
@@ -1001,7 +1070,7 @@ export function createGame(
       + 0.4 * Math.sin((x + z) * 0.045 + t * 0.8)) * 0.5;
   const waterU = { uT: { value: 0 }, uAmp: { value: 0.12 } };
 
-  const renderer = new THREE.WebGLRenderer({ antialias: settings.quality !== "low", powerPreference: "high-performance" });
+  const renderer = new THREE.WebGLRenderer({ antialias: settings.quality === "high" || settings.quality === "ultra", powerPreference: "high-performance" });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   // The shadow map renders only when a frame asks for it. Indoors the sun
@@ -1020,7 +1089,7 @@ export function createGame(
       return /swiftshader|llvmpipe|software/i.test(name);
     } catch { return false; }
   })();
-  let renderScale = softwareGL ? 0.65 : 1;
+  let renderScale = softwareGL ? 0.6 : settings.quality === "low" ? 0.82 : settings.quality === "medium" ? 0.88 : 0.92;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -1029,6 +1098,18 @@ export function createGame(
 
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0xc7dbe8, 130, 430);
+  // 1.1 Uhalisia: one painted environment (sky, sun, skyline, sea) turned
+  // into a PMREM, so clearcoat paint, glass and chrome finally have
+  // something real to reflect; plus a gradient sky dome with a sun disc.
+  // updateSky drives both from the same clock the fog already used.
+  // Low skips the PMREM environment entirely: reflections are the most
+  // expensive shader feature here, and blob shadows + good textures read
+  // better at 30fps than chrome at 12.
+  if (settings.quality !== "low") {
+    try { scene.environment = makeEnvironment(renderer); } catch { /* reflections are a luxury; the city still loads */ }
+  }
+  const sky11 = makeSkyDome();
+  scene.add(sky11.mesh);
   const camera = new THREE.PerspectiveCamera(62, 16 / 9, 0.1, 900);
 
   const sun = new THREE.DirectionalLight(0xfff1d6, 2.7);
@@ -1056,18 +1137,21 @@ export function createGame(
     const q = qual10();
     const dpr = window.devicePixelRatio || 1;
     renderer.setPixelRatio(Math.min(dpr, q.dpr) * (settings.dynamicRes ? renderScale : 1));
-    const wantShadow = q.shadow > 0 && !softwareGL;
+    const wantShadow = q.shadow > 0 && !softwareGL && perf11.shadows;
     if (wantShadow && sun.shadow.mapSize.x !== q.shadow) {
       sun.shadow.mapSize.set(q.shadow, q.shadow);
       sun.shadow.map?.dispose();
       sun.shadow.map = null;
-      const reach = settings.quality === "ultra" ? 96 : settings.quality === "high" ? 82 : 70;
+      const reach = settings.quality === "ultra" ? 80 : settings.quality === "high" ? 64 : 46;
       sun.shadow.camera.left = -reach; sun.shadow.camera.right = reach;
       sun.shadow.camera.top = reach; sun.shadow.camera.bottom = -reach;
       sun.shadow.camera.updateProjectionMatrix();
     }
     sun.castShadow = wantShadow;
-    camera.far = settings.quality === "ultra" ? 1500 : settings.quality === "high" ? 1150 : 900;
+    for (const b of blobShadows11) b.visible = !wantShadow;
+    camera.far = Math.max(420, q.cull * 2.4);
+    const qi = ["low", "medium", "high", "ultra"].indexOf(settings.quality);
+    for (const t of tierLights11) t.l.visible = qi >= t.min;
     resize();
   }
   function resize() {
@@ -1086,9 +1170,7 @@ export function createGame(
   const MAP = 175;
 
   const groundTex = canvasTex(256, 256, (c, w, h) => {
-    c.fillStyle = "#9c9484"; c.fillRect(0, 0, w, h); noise(c, w, h, 2600, 0.09);
-    c.strokeStyle = "rgba(70,64,54,0.35)"; c.lineWidth = 2;
-    c.strokeRect(0, 0, w, h); c.beginPath(); c.moveTo(w / 2, 0); c.lineTo(w / 2, h); c.moveTo(0, h / 2); c.lineTo(w, h / 2); c.stroke();
+    drawDirt(c, w, h, mulberryR(1234), "#9c8f76");
   });
   groundTex.wrapS = groundTex.wrapT = THREE.RepeatWrapping; groundTex.repeat.set(44, 44);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(320, 362),
@@ -1097,10 +1179,7 @@ export function createGame(
   scene.add(ground);
 
   // grass / plaza patches
-  const grassTex = canvasTex(128, 128, (c, w, h) => {
-    c.fillStyle = "#4d7a3a"; c.fillRect(0, 0, w, h);
-    for (let i = 0; i < 1800; i++) { c.fillStyle = `rgba(${40 + rng() * 60},${100 + rng() * 70},40,0.7)`; c.fillRect(rng() * w, rng() * h, 2, 3); }
-  });
+  const grassTex = grassGroundTexR();
   grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping; grassTex.repeat.set(8, 8);
   const grassMat = new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1 });
   const addPatch = (x: number, z: number, w: number, d: number, mat: THREE.Material, y = 0.02) => {
@@ -1113,24 +1192,40 @@ export function createGame(
 
   function roadTexture(lanes: number) {
     return canvasTex(256, 256, (c, w, h) => {
-      c.fillStyle = "#43474d"; c.fillRect(0, 0, w, h); noise(c, w, h, 3200, 0.1);
-      c.fillStyle = "rgba(0,0,0,0.22)";
-      for (let i = 0; i < lanes; i++) c.fillRect((i + 0.5) * w / lanes - 26, 0, 52, h);
-      c.fillStyle = "#e8e4d8"; c.fillRect(6, 0, 5, h); c.fillRect(w - 11, 0, 5, h);
+      // 1.1: aggregate, polished wheel tracks, tar seams, cracks, a
+      // patched trench and oil — then lane paint with the years worn out
+      const r = mulberryR(lanes * 31337 + 7);
+      drawAsphalt(c, w, h, r, lanes);
+      const paintLayer = document.createElement("canvas");
+      paintLayer.width = w; paintLayer.height = h;
+      const p = paintLayer.getContext("2d");
+      if (!p) return;
+      p.fillStyle = "#e8e4d8"; p.fillRect(6, 0, 5, h); p.fillRect(w - 11, 0, 5, h);
       for (let i = 1; i < lanes; i++) {
         const x = i * w / lanes;
-        if (i === lanes / 2) { c.fillStyle = "#e5b83c"; c.fillRect(x - 6, 0, 4, h); c.fillRect(x + 2, 0, 4, h); }
-        else { c.fillStyle = "#ddd8ca"; c.fillRect(x - 3, 12, 6, 86); c.fillRect(x - 3, 158, 6, 86); }
+        if (i === lanes / 2) { p.fillStyle = "#e5b83c"; p.fillRect(x - 6, 0, 4, h); p.fillRect(x + 2, 0, 4, h); }
+        else { p.fillStyle = "#ddd8ca"; p.fillRect(x - 3, 12, 6, 86); p.fillRect(x - 3, 158, 6, 86); }
       }
+      wearPaint(p, 0, 0, w, h, r, 1.6);
+      c.globalAlpha = 0.92; c.drawImage(paintLayer, 0, 0); c.globalAlpha = 1;
     });
   }
   const roadMats: THREE.MeshStandardMaterial[] = [];
-  const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0xbdb4a2, roughness: 0.95 });
-  const asphaltPlain = new THREE.MeshStandardMaterial({ color: 0x43474d, roughness: 0.97 });
+  const sidewalkMats11: THREE.MeshStandardMaterial[] = [];
+  const sidewalkMat = new THREE.MeshStandardMaterial({ map: sidewalkTexR(), roughness: 0.95 });
+  sidewalkMats11.push(sidewalkMat);
+  const asphaltTex11 = canvasTex(256, 256, (c, w, h) => drawAsphalt(c, w, h, mulberryR(999), 2));
+  asphaltTex11.wrapS = asphaltTex11.wrapT = THREE.RepeatWrapping;
+  const asphaltPlain = new THREE.MeshStandardMaterial({ map: asphaltTex11, roughness: 0.97 });
   roadMats.push(asphaltPlain);
   function addRoad(vertical: boolean, at: number, from: number, to: number, width = 14, lanes = 4) {
     const len = to - from, mid = (from + to) / 2;
-    const sw = new THREE.Mesh(new THREE.PlaneGeometry(vertical ? width + 7 : len, vertical ? len : width + 7), sidewalkMat);
+    const swTex = sidewalkTexR().clone();
+    swTex.needsUpdate = true;
+    swTex.repeat.set((vertical ? width + 7 : len) / 7, (vertical ? len : width + 7) / 7);
+    const swMat = new THREE.MeshStandardMaterial({ map: swTex, roughness: 0.95 });
+    sidewalkMats11.push(swMat);
+    const sw = new THREE.Mesh(new THREE.PlaneGeometry(vertical ? width + 7 : len, vertical ? len : width + 7), swMat);
     sw.rotation.x = -Math.PI / 2; sw.position.set(vertical ? at : mid, 0.035, vertical ? mid : at);
     sw.receiveShadow = true; scene.add(sw);
     const tex = roadTexture(lanes);
@@ -1150,6 +1245,7 @@ export function createGame(
   const zebraTex = canvasTex(128, 64, (c, w, h) => {
     c.clearRect(0, 0, w, h); c.fillStyle = "rgba(238,234,222,0.92)";
     for (let i = 0; i < 6; i++) c.fillRect(6 + i * 21, 4, 12, h - 8);
+    wearPaint(c, 0, 0, w, h, mulberryR(55), 1.1);
   });
   const zebraMat = new THREE.MeshStandardMaterial({ map: zebraTex, transparent: true, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1 });
   for (const x of [...V_ROADS, BOULEVARD_X]) for (const z of H_ROADS) {
@@ -1327,8 +1423,12 @@ export function createGame(
   }
 
   // ---------------- buildings ----------------
-  const roofMat = new THREE.MeshStandardMaterial({ color: 0x6e6a63, roughness: 0.98 });
-  const roofRed = new THREE.MeshStandardMaterial({ color: 0x9c4a34, roughness: 0.9 });
+  const roofTexFlat11 = roofTexR("flat"); roofTexFlat11.repeat.set(3, 3);
+  const roofMat = new THREE.MeshStandardMaterial({ map: roofTexFlat11, roughness: 0.98 });
+  const roofTexTiles11 = roofTexR("tiles"); roofTexTiles11.repeat.set(4, 2);
+  const roofRed = new THREE.MeshStandardMaterial({ map: roofTexTiles11, roughness: 0.9 });
+  const roofIron11 = new THREE.MeshStandardMaterial({ map: roofTexR("iron"), roughness: 0.55, metalness: 0.55, envMapIntensity: 0.8 });
+  const roofIronRed11 = new THREE.MeshStandardMaterial({ map: roofTexR("ironRed"), roughness: 0.6, metalness: 0.45, envMapIntensity: 0.7 });
   const shopfrontMat = new THREE.MeshStandardMaterial({ map: shopfront(), roughness: 0.35 });
   const acGeo = new THREE.BoxGeometry(1.6, 0.9, 1.6);
   const acMat = new THREE.MeshStandardMaterial({ color: 0xcacac2, roughness: 0.8 });
@@ -1371,23 +1471,40 @@ export function createGame(
     return { doorX: x - w / 2 - 1.1, doorZ: z, doorFace: Math.PI / 2 };
   }
 
+  const buildingBoxCache11 = new Map<string, THREE.BufferGeometry>();
+  function buildingBox11(w: number, h: number, d: number): THREE.BufferGeometry {
+    const key = `${w.toFixed(1)},${h.toFixed(1)},${d.toFixed(1)}`;
+    const hit = buildingBoxCache11.get(key); if (hit) return hit;
+    const g = new THREE.BoxGeometry(w, h, d);
+    const idx = Array.from(g.getIndex()?.array ?? []);
+    // BoxGeometry groups: +x -x +y -y +z -z, six indices each
+    const walls = [...idx.slice(0, 12), ...idx.slice(24, 36)];
+    const caps = idx.slice(12, 24);
+    g.setIndex([...walls, ...caps]);
+    g.clearGroups();
+    g.addGroup(0, walls.length, 0);
+    g.addGroup(walls.length, caps.length, 1);
+    buildingBoxCache11.set(key, g);
+    return g;
+  }
   function building(x: number, z: number, w: number, d: number, h: number, style: string, opts: { shop?: "n" | "s" | "e" | "w"; pitched?: boolean; civic?: BuildingKind; civicName?: string; civicDir?: number } = {}) {
     const floors = Math.max(2, Math.round(h / 3.2));
     const cols = Math.max(4, Math.round(w / 2.7));
     const side = new THREE.MeshStandardMaterial({
-      map: facade(style, floors, cols), roughness: style.startsWith("glass") ? 0.22 : 0.85,
-      metalness: style.startsWith("glass") ? 0.35 : 0.02,
+      map: facade(style, floors, cols), roughness: style.startsWith("glass") ? 0.14 : 0.88,
+      metalness: style.startsWith("glass") ? 0.4 : 0.02,
+      envMapIntensity: style.startsWith("glass") ? 1.3 : 0.3,
     });
-    const colsD = Math.max(4, Math.round(d / 2.7));
-    const sideD = colsD === cols ? side : new THREE.MeshStandardMaterial({
-      map: facade(style, floors, colsD), roughness: side.roughness, metalness: side.metalness,
-    });
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [sideD, sideD, roofMat, roofMat, side, side]);
+    // 1.1 perf: a six-material box is six draw calls, and the country has
+    // hundreds of buildings. Reordering the index into walls + roof makes
+    // it two, with the same facade and the same gravel roof.
+    const mesh = new THREE.Mesh(buildingBox11(w, h, d), [side, roofMat]);
     mesh.position.set(x, h / 2, z); mesh.castShadow = true; mesh.receiveShadow = true;
     scene.add(mesh);
     colliders.push({ x, z, hw: w / 2, hd: d / 2 });
     if (opts.pitched) {
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.74, 3.2, 4), roofRed);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.74, 3.2, 4),
+        rng() < 0.45 ? roofRed : rng() < 0.6 ? roofIron11 : roofIronRed11);
       roof.rotation.y = Math.PI / 4; roof.scale.set(w / Math.max(w, d), 1, d / Math.max(w, d));
       roof.position.set(x, h + 1.6, z); roof.castShadow = true; scene.add(roof);
     } else {
@@ -1759,6 +1876,8 @@ export function createGame(
     });
     poles.castShadow = true;
     scene.add(poles, arms, heads);
+    // 1.1: lamps are steel, not holograms
+    for (const sp of spots) colliders.push({ x: sp.x, z: sp.z, hw: 0.16, hd: 0.16 });
   }
 
   // traffic lights (they cycle for real)
@@ -1798,15 +1917,7 @@ export function createGame(
   // clouds + stars
   const clouds: THREE.Sprite[] = [];
   {
-    const cloudTex = canvasTex(256, 128, (c, w, h) => {
-      c.clearRect(0, 0, w, h);
-      for (let i = 0; i < 26; i++) {
-        const x = 30 + rng() * (w - 60), y = h * 0.35 + rng() * h * 0.35, r = 14 + rng() * 26;
-        const g = c.createRadialGradient(x, y, 0, x, y, r);
-        g.addColorStop(0, "rgba(255,255,255,0.55)"); g.addColorStop(1, "rgba(255,255,255,0)");
-        c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
-      }
-    });
+    const cloudTex = cloudTexR();
     for (let i = 0; i < 34; i++) {
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudTex, transparent: true, depthWrite: false, opacity: 0.9 }));
       sp.position.set(-420 + rng() * 900, 120 + rng() * 90, -420 + rng() * 840);
@@ -1831,6 +1942,9 @@ export function createGame(
   // ---------------- vehicles ----------------
   const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x16242e, roughness: 0.08, metalness: 0.1, clearcoat: 1 });
   const tyreMat = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.92 });
+  const treadMat11 = new THREE.MeshStandardMaterial({ map: tireTexR(), roughness: 0.94 });
+  const sidewallMat11 = new THREE.MeshStandardMaterial({ map: sidewallTexR(), roughness: 0.9 });
+  const brakeMat11 = new THREE.MeshStandardMaterial({ color: 0x8d959e, roughness: 0.35, metalness: 0.85 });
   const chromeMat = new THREE.MeshStandardMaterial({ color: 0xc9d2d8, roughness: 0.22, metalness: 0.9 });
   const darkTrim = new THREE.MeshStandardMaterial({ color: 0x1b1e22, roughness: 0.7 });
   let plateN = 100;
@@ -1846,15 +1960,18 @@ export function createGame(
   }
   function wheel(r: number, wdt: number, style: "alloy" | "steel" | "spoke" = "alloy") {
     const g = new THREE.Group();
-    const tyre = new THREE.Mesh(new THREE.CylinderGeometry(r, r, wdt, 20), tyreMat);
+    const tyre = new THREE.Mesh(new THREE.CylinderGeometry(r, r, wdt, 22),
+      [treadMat11, sidewallMat11, sidewallMat11]);
     tyre.rotation.z = Math.PI / 2; tyre.castShadow = true; g.add(tyre);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.52, r * 0.52, wdt * 0.5, 16), brakeMat11);
+    disc.rotation.z = Math.PI / 2; g.add(disc);
     const rimR = r * 0.62;
     const rim = new THREE.Mesh(new THREE.CylinderGeometry(rimR, rimR, wdt + 0.03, 16),
-      style === "steel" ? new THREE.MeshStandardMaterial({ color: 0x3a3f44, roughness: 0.6, metalness: 0.5 }) : chromeMat);
+      style === "steel" ? new THREE.MeshStandardMaterial({ color: 0x3a3f44, roughness: 0.6, metalness: 0.5 }) : darkTrim);
     rim.rotation.z = Math.PI / 2; g.add(rim);
     if (style === "alloy") {
       for (let i = 0; i < 5; i++) {
-        const spoke = new THREE.Mesh(new THREE.BoxGeometry(wdt + 0.07, rimR * 0.92, rimR * 0.26), darkTrim);
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(wdt + 0.07, rimR * 0.98, rimR * 0.24), chromeMat);
         const a = (i / 5) * Math.PI * 2;
         spoke.position.set(0, Math.cos(a) * rimR * 0.42, Math.sin(a) * rimR * 0.42);
         spoke.rotation.x = -a; g.add(spoke);
@@ -1873,6 +1990,8 @@ export function createGame(
       depth: width - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, steps: 1,
     });
     geo.translate(0, 0, -(width - bevel * 2) / 2);
+    { const n = (geo.attributes.position as THREE.BufferAttribute).count;
+      geo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3)); }
     const m = new THREE.Mesh(geo, mat);
     m.rotation.y = -Math.PI / 2; // shape x (forward) -> world +z... rotate so extrude depth is x
     m.castShadow = true; m.receiveShadow = true;
@@ -1918,10 +2037,21 @@ export function createGame(
   function makeCar(kind: string, color: number): Vehicle {
     const spec = SPECS[kind] as CarSpec;
     const g = new THREE.Group();
-    const paint = new THREE.MeshPhysicalMaterial({ color, roughness: 0.32, metalness: 0.15, clearcoat: 0.9, clearcoatRoughness: 0.18 });
-    g.add(profileBody(spec.body, spec.width, paint, 0.1));
+    const paint = new THREE.MeshPhysicalMaterial({ color, roughness: 0.3, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.1, envMapIntensity: 1.15, vertexColors: true });
+    const bodyMesh11 = profileBody(spec.body, spec.width, paint, 0.1);
+    bodyMesh11.name = "body11";
+    g.add(bodyMesh11);
     if (spec.cabin) {
-      const cabinMesh=profileBody(spec.cabin, spec.cabinW, glassMat, 0.07); cabinMesh.name="cabin6"; g.add(cabinMesh);
+      const cabinMesh=profileBody(spec.cabin, spec.cabinW, carGlassMaterial(), 0.07); cabinMesh.name="cabin6"; cabinMesh.renderOrder = 4; g.add(cabinMesh);
+      // 1.1: seats, dashboard, wheel, pillars, wipers, exhaust — one
+      // group the LOD sweep hides past 55m
+      g.add(carDetailGroup({
+        len: spec.len, width: spec.width, cabinW: spec.cabinW, kind,
+        cabinTop: Math.max(...spec.cabin.map((q) => q[1])),
+        cabinFront: spec.cabin[0]?.[0] ?? 1, cabinRear: Math.min(...spec.cabin.map((q) => q[0])),
+        beltY: spec.cabin[0]?.[1] ?? 1,
+        trim: darkTrim, chrome: chromeMat, paint,
+      }));
       // roof panel in body colour
       const roofPts = spec.cabin;
       const topY = Math.max(...roofPts.map((p) => p[1]));
@@ -1952,20 +2082,35 @@ export function createGame(
     }
     // grille, lights, plates, mirrors, handles
     const frontZ = spec.len / 2 + 0.06, rearZ = -spec.len / 2 - 0.06;
-    const grille = new THREE.Mesh(new THREE.BoxGeometry(spec.width * 0.52, 0.26, 0.08), darkTrim);
+    const grille = new THREE.Mesh(new THREE.BoxGeometry(spec.width * 0.52, 0.26, 0.06), darkTrim);
     grille.position.set(0, 0.58, frontZ); g.add(grille);
+    const grilleFace = new THREE.Mesh(new THREE.PlaneGeometry(spec.width * 0.52, 0.26),
+      new THREE.MeshStandardMaterial({ map: grilleTexR(kind === "sports" ? 0 : kind === "suv" || kind === "pickup" ? 2 : 1), roughness: 0.35, metalness: 0.5, envMapIntensity: 0.9 }));
+    grilleFace.position.set(0, 0.58, frontZ + 0.035); g.add(grilleFace);
     const headMats: THREE.MeshStandardMaterial[] = [], tailMats: THREE.MeshStandardMaterial[] = [];
     for (const sx of [-1, 1]) {
-      const hm = new THREE.MeshStandardMaterial({ color: 0xdfe9ee, emissive: 0xfff3cf, emissiveIntensity: 0.08, roughness: 0.15 });
-      const head = new THREE.Mesh(new THREE.BoxGeometry(spec.width * 0.26, 0.17, 0.09), hm);
-      head.position.set(sx * spec.width * 0.34, 0.72, frontZ); head.rotation.y = sx * -0.14; g.add(head);
+      const headTex = headlightTexR(kind !== "pickup");
+      const hm = new THREE.MeshStandardMaterial({ map: headTex, emissive: 0xfff3cf, emissiveMap: headTex, emissiveIntensity: 0.08, roughness: 0.12, envMapIntensity: 1.2 });
+      const headBox = new THREE.Mesh(new THREE.BoxGeometry(spec.width * 0.27, 0.18, 0.08), darkTrim);
+      headBox.position.set(sx * spec.width * 0.34, 0.72, frontZ); headBox.rotation.y = sx * -0.14; g.add(headBox);
+      const head = new THREE.Mesh(new THREE.PlaneGeometry(spec.width * 0.26, 0.17), hm);
+      head.position.set(sx * spec.width * 0.34, 0.72, frontZ + 0.045); head.rotation.y = sx * -0.14;
+      if (sx < 0) head.scale.x = -1;
+      g.add(head);
       headMats.push(hm);
-      const tm = new THREE.MeshStandardMaterial({ color: 0x5c0f0c, emissive: 0xff2214, emissiveIntensity: 0.25, roughness: 0.25 });
-      const tail = new THREE.Mesh(new THREE.BoxGeometry(spec.width * 0.28, 0.15, 0.09), tm);
-      tail.position.set(sx * spec.width * 0.33, 0.82, rearZ); g.add(tail);
+      const tailTex = taillightTexR();
+      const tm = new THREE.MeshStandardMaterial({ map: tailTex, emissive: 0xff3a30, emissiveMap: tailTex, emissiveIntensity: 0.25, roughness: 0.18, envMapIntensity: 1 });
+      const tailBox = new THREE.Mesh(new THREE.BoxGeometry(spec.width * 0.29, 0.16, 0.07), darkTrim);
+      tailBox.position.set(sx * spec.width * 0.33, 0.82, rearZ); g.add(tailBox);
+      const tail = new THREE.Mesh(new THREE.PlaneGeometry(spec.width * 0.28, 0.15), tm);
+      tail.position.set(sx * spec.width * 0.33, 0.82, rearZ - 0.04); tail.rotation.y = Math.PI;
+      if (sx > 0) tail.scale.x = -1;
+      g.add(tail);
       tailMats.push(tm);
       const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 0.24), paint);
-      mirror.position.set(sx * (spec.cabinW / 2 + 0.1), 1.18, spec.wheelZ[0] - 0.55); g.add(mirror);
+      mirror.position.set(sx * (spec.cabinW / 2 + 0.1), 1.18, (spec.cabin?.[0]?.[0] ?? 1) - 0.55); g.add(mirror);
+      const stalk = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.035, 0.05), darkTrim);
+      stalk.position.set(sx * (spec.cabinW / 2 + 0.02), 1.13, (spec.cabin?.[0]?.[0] ?? 1) - 0.55); g.add(stalk);
       for (const hz of [0.35, -0.75]) {
         const handle = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 0.24), chromeMat);
         handle.position.set(sx * (spec.width / 2 + 0.02), 0.95, hz); g.add(handle);
@@ -2224,6 +2369,7 @@ export function createGame(
   const beamL = new THREE.SpotLight(0xffe8b8, 0, 46, 0.46, 0.55, 1.1);
   const beamR = new THREE.SpotLight(0xffe8b8, 0, 46, 0.46, 0.55, 1.1);
   scene.add(beamL, beamL.target, beamR, beamR.target);
+  tierLights11.push({ l: beamR, min: 1 });
 
   // smoke particles
   const SMOKE_N = 90;
@@ -2294,20 +2440,21 @@ export function createGame(
     const pivot = new THREE.Group(); pivot.add(m);
     return pivot;
   }
-  const skin = new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.65 });
+  const skin = skinMaterial(0x6b4226);
   const jacket = new THREE.MeshStandardMaterial({ color: 0x0e6e6e, roughness: 0.8 });
   const shirt = new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.9 });
   const pants = new THREE.MeshStandardMaterial({ color: 0x23272e, roughness: 0.9 });
   const shoeMat = new THREE.MeshStandardMaterial({ color: 0xf4f4f2, roughness: 0.55 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: 0x14100c, roughness: 0.95 });
+  const hairMat = hairMaterial(0x1a140e, "crop").clone();   // clone: dye is Baraka's alone
 
   const player = new THREE.Group();
   const hips = new THREE.Group(); hips.position.y = 0.98; player.add(hips);
   const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.21, 12, 10), pants);
   pelvis.scale.set(1, 0.75, 0.8); pelvis.castShadow = true; hips.add(pelvis);
   const torso = new THREE.Group(); torso.position.y = 0.08; hips.add(torso);
-  const chest = new THREE.Mesh(new THREE.CapsuleGeometry(0.235, 0.34, 6, 14), jacket);
-  chest.scale.set(1.08, 1, 0.78); chest.position.y = 0.3; chest.castShadow = true; torso.add(chest);
+  const chest = new THREE.Mesh(new THREE.CapsuleGeometry(0.235, 0.34, 6, 16), jacket);
+  chest.scale.set(1.08, 1, 0.78); chest.rotation.y = Math.PI;
+  chest.position.y = 0.3; chest.castShadow = true; torso.add(chest);
   const shirtFront = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.52, 0.06), shirt);
   shirtFront.position.set(0, 0.3, 0.17); torso.add(shirtFront);
   const chain = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.012, 6, 18),
@@ -2316,19 +2463,33 @@ export function createGame(
   const headG = new THREE.Group(); headG.position.y = 0.68; torso.add(headG);
   const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.14, 8), skin);
   neck.position.y = 0.02; headG.add(neck);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.155, 18, 14), skin);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.155, 22, 16), skin);
   head.scale.set(0.92, 1.08, 0.98); head.position.y = 0.2; head.castShadow = true; headG.add(head);
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.163, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
-  hair.scale.set(0.94, 1.05, 1); hair.position.set(0, 0.225, -0.012); headG.add(hair);
-  const beard = new THREE.Mesh(new THREE.SphereGeometry(0.145, 14, 10, -0.7, 1.4, Math.PI * 0.55, Math.PI * 0.4), hairMat);
-  beard.position.set(0, 0.18, 0.012); beard.rotation.y = Math.PI / 2 + 0.7 - 0.7; headG.add(beard);
-  for (const sx of [-0.055, 0.055]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 6), new THREE.MeshBasicMaterial({ color: 0x120d0a }));
-    eye.position.set(sx, 0.21, 0.145); headG.add(eye);
+  // 1.1: Baraka's own painted face — the barber swaps the beard in it
+  const face11 = facePatch(castFaceTex("baraka") as THREE.Texture, 0.155);
+  headG.add(face11);
+  headG.add(earsMesh(skin));
+  const hair = hairGroup("crop", 0x1a140e, 77) as THREE.Group;
+  hair.traverse((m) => { if (m instanceof THREE.Mesh) m.material = hairMat; });
+  headG.add(hair);
+  const beard = new THREE.Group();   // painted now; kept as the barber's switch
+  beard.visible = false; headG.add(beard);
+  const shades = new THREE.Group();
+  {
+    const lensM = new THREE.MeshPhysicalMaterial({ color: 0x0c0e12, roughness: 0.06, clearcoat: 1, envMapIntensity: 1.6 });
+    const frameM = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.35 });
+    for (const sd of [-1, 1]) {
+      const lens = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 9), lensM);
+      lens.scale.set(1.18, 0.85, 0.34); lens.position.set(sd * 0.064, 0, 0.004); shades.add(lens);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.007, 6, 18), frameM);
+      rim.scale.set(1.18, 0.85, 1); rim.position.set(sd * 0.064, 0, 0.006); shades.add(rim);
+      const armT = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.014, 0.16), frameM);
+      armT.position.set(sd * 0.128, 0.022, -0.075); shades.add(armT);
+    }
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.012), frameM);
+    bridge.position.y = 0.018; shades.add(bridge);
   }
-  const shades = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.055, 0.03),
-    new THREE.MeshPhysicalMaterial({ color: 0x0c0e12, roughness: 0.1, clearcoat: 1 }));
-  shades.position.set(0, 0.225, 0.15); headG.add(shades);
+  shades.position.set(0, 0.218, 0.15); headG.add(shades);
   // Stage 3 wardrobe: a cap and a kofia the clothes shop can put on you
   const capMat = new THREE.MeshStandardMaterial({ color: 0xc2202e, roughness: 0.85 });
   const capG = new THREE.Group();
@@ -2364,20 +2525,24 @@ export function createGame(
     sh.position.set(sx * 0.28, 0.55, 0); torso.add(sh);
     const el = limb(0.07, 0.22, jacket);
     el.position.y = -0.34; sh.add(el);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), skin);
-    hand.scale.set(0.8, 1.15, 0.9); hand.position.y = -0.36; hand.castShadow = true; el.add(hand);
+    const hand = handGroup(skin, sx);
+    hand.position.y = -0.335; hand.rotation.y = sx * -1.15; hand.rotation.x = 0.12; el.add(hand);
     const watch = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.02, 6, 12),
       new THREE.MeshStandardMaterial({ color: 0xd8dde2, metalness: 0.9, roughness: 0.25 }));
     if (sx < 0) { watch.position.y = -0.3; watch.rotation.x = Math.PI / 2; el.add(watch); }
     arms.push({ sh, el });
     const hip = limb(0.115, 0.3, pants);
+    (hip.children[0] as THREE.Mesh).rotation.y = Math.PI;
     hip.position.set(sx * 0.12, -0.04, 0); hips.add(hip);
     const knee = limb(0.09, 0.3, pants);
+    (knee.children[0] as THREE.Mesh).rotation.y = Math.PI;
     knee.position.y = -0.46; hip.add(knee);
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.09, 0.3), shoeMat);
-    shoe.position.set(0, -0.47, 0.06); shoe.castShadow = true; knee.add(shoe);
-    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.035, 0.32), soleMat);
-    sole.position.set(0, -0.515, 0.06); knee.add(sole);
+    const shoe = shoeGroup("sneaker", 0xf4f4f2, skin);
+    shoe.position.y = -0.4; knee.add(shoe);
+    // outfit colours still drive the shoe: first mesh is the upper
+    const shoeParts = shoe.children.filter((c) => c instanceof THREE.Mesh) as THREE.Mesh[];
+    if (shoeParts[0]) shoeParts[0].material = shoeMat;
+    if (shoeParts[1]) shoeParts[1].material = soleMat;
     legs.push({ hip, knee });
   }
   scene.add(player);
@@ -2543,9 +2708,15 @@ export function createGame(
       beamL.intensity = 0; beamR.intensity = 0;
       v.headMats.forEach((m) => { m.emissiveIntensity = 0.08; });
     } else if (state.nearVehicle) {
+      if (state.nearVehicle.r11?.wreck) {
+        onToast(state.nearVehicle.ownedId
+          ? "🖤 Mabaki tu — call Kukokota or claim insurance, this one is done"
+          : "🖤 Mabaki ya gari — a burned-out wreck, nothing to drive");
+        return;
+      }
       if (state.nearVehicle.occupant && !carjack(state.nearVehicle)) return;
       state.vehicle = state.nearVehicle;
-      player.visible = state.vehicle.isBike || state.vehicle.name === "Bajaj";
+      player.visible = true;   // 1.1: glass is glass, so Baraka is in there
       audio.door();
       onToast(state.vehicle.name);
     }
@@ -2628,47 +2799,94 @@ export function createGame(
     arms: { sh: THREE.Group; el: THREE.Group }[]; legs: { hip: THREE.Group; knee: THREE.Group }[];
     umbrella: THREE.Group; phone: THREE.Mesh; sc: number;
   }
-  interface FigSpec { female?: boolean; top?: number; bottom?: number; skin?: number; hair?: number; kanga?: number; cap?: number; sc?: number; shades?: boolean; chain?: boolean }
+  interface FigSpec { female?: boolean; top?: number; bottom?: number; skin?: number; hair?: number; kanga?: number; cap?: number; sc?: number; shades?: boolean; chain?: boolean;
+    // 1.1 Uhalisia: who this person is, not just what colours they wear
+    id11?: string; build11?: "slim" | "average" | "heavy" | "athletic"; elder11?: boolean;
+    hair11?: HairStyle | "wrap" | "hijab" | "cap" | "kofia"; top11?: TopKind; seed11?: number }
   function makeFigure(kind: "civ" | "police" | "driver" = "civ", spec: FigSpec = {}): Figure {
     const police = kind === "police";
     const female = spec.female ?? (!police && R() < 0.46);
+    const seed11 = spec.seed11 ?? Math.floor(R() * 1e6);
+    const rr = mulberryR(seed11 * 2654435761);
+    const elder = spec.elder11 ?? (!spec.id11 && rr() < 0.13);
     const kanga = spec.kanga !== undefined ? spec.kanga >= 0 : female && R() < 0.72;
-    const skinM = cMat(spec.skin ?? RP(SKINS));
-    const topM = spec.top !== undefined && spec.kanga === undefined ? cMat(spec.top)
-      : police && spec.top === undefined ? cMat(0xb3a06e)   // Tanzanian police khaki
-      : kanga ? new THREE.MeshStandardMaterial({ map: kangaTexs[(spec.kanga ?? 0) % kangaTexs.length] ?? RP(kangaTexs), roughness: 0.9 })
-      : cMat(spec.top ?? RP(SHIRTS));
-    const botM = spec.bottom !== undefined ? cMat(spec.bottom)
-      : police ? cMat(0x2e3a2a) : kanga && R() < 0.7
-      ? new THREE.MeshStandardMaterial({ map: RP(kangaTexs), roughness: 0.9 }) : cMat(RP(TROUSERS));
+    const skinHex = spec.skin ?? RP(SKINS);
+    const skinM = skinMaterial(skinHex);
+    const topHex = spec.top ?? (police ? 0xb3a06e : RP(SHIRTS));
+    const topKind: TopKind = spec.top11 ?? (police ? "khaki"
+      : female && !kanga && rr() < 0.3 ? "dress"
+      : rr() < 0.42 ? "tee" : rr() < 0.68 ? "shirt" : rr() < 0.82 ? "hoodie" : rr() < 0.92 ? "jacket" : "plain");
+    const topM = kanga && !police && !spec.top11
+      ? new THREE.MeshStandardMaterial({ map: kangaTexs[Math.abs(spec.kanga ?? Math.floor(rr() * 6)) % kangaTexs.length] ?? RP(kangaTexs), roughness: 0.9, envMapIntensity: 0.3 })
+      : clothingMaterial(topKind, topHex, seed11);
+    const sleeveHexM = kanga && !police && !spec.top11 ? topM : cMat(topHex);
+    const botHex = spec.bottom ?? (police ? 0x2e3a2a : RP(TROUSERS));
+    const botM = spec.bottom === undefined && !police && kanga && R() < 0.7
+      ? new THREE.MeshStandardMaterial({ map: RP(kangaTexs), roughness: 0.9 })
+      : trousersMaterial(botHex, seed11);
     const sc = spec.sc ?? (police ? RI(0.98, 1.05) : RI(0.9, 1.06) * (female ? 0.96 : 1));
+    // ---- a body, with a build somebody's mother would recognise
+    const build = spec.build11 ?? (rr() < 0.24 ? "slim" : rr() < 0.62 ? "average" : rr() < 0.82 ? "heavy" : "athletic");
+    const B = {
+      slim: { cw: 0.9, cd: 0.72, sh: 0.245, limb: 0.9, pel: 0.94, belly: 0 },
+      average: { cw: 1.02, cd: 0.79, sh: 0.27, limb: 1, pel: 1, belly: 0.35 },
+      heavy: { cw: 1.2, cd: 0.98, sh: 0.295, limb: 1.18, pel: 1.16, belly: 1 },
+      athletic: { cw: 1.17, cd: 0.84, sh: 0.31, limb: 1.2, pel: 0.97, belly: 0 },
+    }[build];
     const group = new THREE.Group();
     const hips = new THREE.Group(); hips.position.y = 0.98; group.add(hips);
-    const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), botM);
-    pelvis.scale.set(female ? 1.12 : 1, 0.75, 0.8); hips.add(pelvis);
-    if (kanga && R() < 0.75) { // wrap skirt
-      const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.34, 0.72, 12, 1, true), botM);
+    const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), botM);
+    pelvis.scale.set((female ? 1.14 : 1) * B.pel, 0.78, 0.82 * (0.9 + B.pel * 0.12)); pelvis.castShadow = true; hips.add(pelvis);
+    if (kanga && R() < 0.75) { // wrap skirt, with a hem that swings in the mind's eye
+      const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.21 * B.pel, 0.35, 0.72, 14, 1, true),
+        botM instanceof THREE.MeshStandardMaterial ? new THREE.MeshStandardMaterial({ map: (botM as THREE.MeshStandardMaterial).map ?? undefined, color: (botM as THREE.MeshStandardMaterial).color, roughness: 0.9, side: THREE.DoubleSide }) : botM);
       skirt.position.y = -0.34; skirt.castShadow = true; hips.add(skirt);
+      const sash = new THREE.Mesh(new THREE.TorusGeometry(0.205 * B.pel, 0.028, 6, 16), topM);
+      sash.rotation.x = Math.PI / 2 - 0.12; sash.position.y = 0.04; hips.add(sash);
     }
     if (police) {
       const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.225, 0.225, 0.09, 12), cMat(0x1a1c1e));
       belt.position.y = 0.1; hips.add(belt);
+      const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.06, 0.02),
+        new THREE.MeshStandardMaterial({ color: 0xf5d76e, metalness: 0.9, roughness: 0.25 }));
+      buckle.position.set(0, 0.1, 0.225); hips.add(buckle);
+      const holster = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.2, 0.13), cMat(0x14161a));
+      holster.position.set(0.23, -0.02, 0.04); hips.add(holster);
     }
     const torso = new THREE.Group(); torso.position.y = 0.08; hips.add(torso);
-    const chest = new THREE.Mesh(new THREE.CapsuleGeometry(0.225, 0.32, 5, 12), topM);
-    chest.scale.set(female ? 0.98 : 1.08, 1, 0.78); chest.position.y = 0.3; chest.castShadow = true; torso.add(chest);
+    const chest = new THREE.Mesh(new THREE.CapsuleGeometry(0.225, 0.32, 6, 16), topM);
+    chest.scale.set(B.cw * (female ? 0.97 : 1.06), 1, B.cd);
+    chest.rotation.y = Math.PI;      // UV seam to the back, print to the chest
+    chest.position.y = 0.3; chest.castShadow = true; torso.add(chest);
+    if (B.belly > 0.1) {
+      const belly = new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 10), sleeveHexM);
+      belly.scale.set(B.cw * 0.88, 1.12, 0.5 + B.belly * 0.34);
+      belly.position.set(0, 0.12, 0.03 + B.belly * 0.04); belly.castShadow = true; torso.add(belly);
+    }
+    if (female && !kanga) {
+      const bust = new THREE.Mesh(mergeGeos([-1, 1].map((sd) => ({
+        geo: new THREE.SphereGeometry(0.085, 10, 8), x: sd * 0.085, y: 0.38, z: 0.13, sx: 1, sy: 0.92, sz: 0.78,
+      }))), sleeveHexM);
+      torso.add(bust);
+    }
+    if (build === "athletic") {      // deltoids under the sleeves
+      for (const sd of [-1, 1]) {
+        const d = new THREE.Mesh(new THREE.SphereGeometry(0.105, 10, 8), sleeveHexM);
+        d.position.set(sd * B.sh, 0.56, 0); d.castShadow = true; torso.add(d);
+      }
+    }
     if (police) {
       const badge = new THREE.Mesh(new THREE.CircleGeometry(0.045, 10),
         new THREE.MeshStandardMaterial({ color: 0xf5d76e, metalness: 0.85, roughness: 0.3 }));
-      badge.position.set(-0.11, 0.44, 0.185); torso.add(badge);
+      badge.position.set(-0.11, 0.44, 0.2); torso.add(badge);
       for (const sx of [-1, 1]) { // epaulettes
         const ep = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, 0.09), cMat(0x1d3a6e));
-        ep.position.set(sx * 0.24, 0.58, 0); ep.rotation.z = sx * -0.25; torso.add(ep);
+        ep.position.set(sx * 0.24, 0.6, 0); ep.rotation.z = sx * -0.25; torso.add(ep);
       }
       const radio = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.13, 0.05), cMat(0x14161a));
-      radio.position.set(0.14, 0.46, 0.17); torso.add(radio);
+      radio.position.set(0.14, 0.46, 0.19); torso.add(radio);
       const vest = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.34, 0.05), cMat(0x232a33));
-      vest.position.set(0, 0.28, -0.17); torso.add(vest);
+      vest.position.set(0, 0.28, -0.19); torso.add(vest);
       const backTex = canvasTex(256, 64, (c, w, h) => {
         c.fillStyle = "#232a33"; c.fillRect(0, 0, w, h);
         c.fillStyle = "#f5d76e"; c.font = "900 40px Archivo, Arial"; c.textAlign = "center"; c.textBaseline = "middle";
@@ -2676,97 +2894,166 @@ export function createGame(
       });
       const back = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.1),
         new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.8 }));
-      back.position.set(0, 0.36, -0.2); back.rotation.y = Math.PI; torso.add(back);
-    } else if (spec.top === undefined && R() < 0.3) { // bag / backpack
-      const bag = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.4, 0.16), cMat(RP([0x23272e, 0xc2202e, 0x2c3a52, 0x6b4a2f])));
-      bag.position.set(0, 0.32, -0.24); bag.castShadow = true; torso.add(bag);
-    }
-    const headG = new THREE.Group(); headG.position.y = 0.68; torso.add(headG);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.152, 14, 11), skinM);
-    head.scale.set(0.92, 1.08, 0.98); head.position.y = 0.2; head.castShadow = true; headG.add(head);
-    for (const sx of [-0.055, 0.055]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.015, 6, 5), new THREE.MeshBasicMaterial({ color: 0x120d0a }));
-      eye.position.set(sx, 0.21, 0.143); headG.add(eye);
-    }
-    const hairStyle = spec.hair ?? (police ? 9 : female ? RP([2, 2, 3, 4, 4, 5]) : RP([0, 0, 0, 1, 1, 6]));
-    if (hairStyle === 9) { // police cap with brim
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.17, 0.1, 14), cMat(0x1d2c4e));
-      cap.position.y = 0.33; headG.add(cap);
-      const top2 = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), cMat(0x1d2c4e));
-      top2.position.y = 0.37; top2.scale.y = 0.6; headG.add(top2);
-      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.02, 12, 1, false, -0.9, 1.8), cMat(0x11141a));
-      brim.position.set(0, 0.29, 0.05); headG.add(brim);
-      const capBadge = new THREE.Mesh(new THREE.CircleGeometry(0.04, 10),
-        new THREE.MeshStandardMaterial({ color: 0xf5d76e, metalness: 0.85, roughness: 0.3 }));
-      capBadge.position.set(0, 0.34, 0.172); headG.add(capBadge);
-    } else if (hairStyle === 2) { // headwrap
-      const wrap = new THREE.Mesh(new THREE.SphereGeometry(0.175, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.72),
-        new THREE.MeshStandardMaterial({ map: RP(kangaTexs), roughness: 0.9 }));
-      wrap.position.y = 0.24; wrap.scale.y = 1.15; headG.add(wrap);
-      const knot = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), wrap.material);
-      knot.position.set(0.1, 0.42, 0.05); headG.add(knot);
-    } else if (hairStyle === 3) { // hijab
-      const hj = new THREE.Mesh(new THREE.SphereGeometry(0.185, 14, 11), cMat(RP([0xf0ece2, 0x23272e, 0x7a8aa0, 0xc9a8b8, 0x2e5a6e])));
-      hj.scale.set(1, 1.18, 1.02); hj.position.set(0, 0.19, -0.025); headG.add(hj);
-      const drape = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.26, 0.34, 12, 1, true), hj.material);
-      drape.position.y = -0.02; headG.add(drape);
-      head.position.z = 0.035;
-    } else if (hairStyle === 4) { // braids / puff
-      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), cMat(0x14100c));
-      puff.position.set(0, 0.3, -0.03); puff.scale.y = 0.95; headG.add(puff);
-      head.position.z = 0.02;
-    } else if (hairStyle === 5) { // long hair
-      const hm = new THREE.Mesh(new THREE.SphereGeometry(0.165, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), cMat(0x1a120c));
-      hm.position.y = 0.225; headG.add(hm);
-      const fall = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.42, 0.08), cMat(0x1a120c));
-      fall.position.set(0, 0.02, -0.14); headG.add(fall);
-    } else if (hairStyle === 1) { // cap
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.165, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.52),
-        cMat(RP([0xc2202e, 0x1d4ed8, 0x16a34a, 0x23272e, 0xe8b13a])));
-      cap.position.y = 0.235; headG.add(cap);
-      const brim = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.02, 0.14), cap.material);
-      brim.position.set(0, 0.27, 0.19); headG.add(brim);
-    } else if (hairStyle === 6) { // kofia
-      const kofia = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.155, 0.12, 14),
-        new THREE.MeshStandardMaterial({ map: RP(kangaTexs), roughness: 0.9 }));
-      kofia.position.y = 0.35; headG.add(kofia);
-    } else { // short hair
-      const hm = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), cMat(0x14100c));
-      hm.position.set(0, 0.225, -0.01); headG.add(hm);
-      if (R() < 0.4) {
-        const beard = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8, -0.7, 1.4, Math.PI * 0.55, Math.PI * 0.4), cMat(0x14100c));
-        beard.position.set(0, 0.17, 0.015); headG.add(beard);
+      back.position.set(0, 0.36, -0.22); back.rotation.y = Math.PI; torso.add(back);
+    } else if (spec.top === undefined && R() < 0.3) { // bag / backpack with straps
+      const bagC = RP([0x23272e, 0xc2202e, 0x2c3a52, 0x6b4a2f]);
+      const bag = new THREE.Mesh(mergeGeos([
+        { geo: new THREE.BoxGeometry(0.3, 0.4, 0.16), y: 0.32, z: -0.26 },
+        { geo: new THREE.BoxGeometry(0.24, 0.18, 0.06), y: 0.22, z: -0.36 },
+        { geo: new THREE.TorusGeometry(0.07, 0.016, 5, 12, Math.PI), y: 0.54, z: -0.26 },
+      ]), cMat(bagC));
+      bag.castShadow = true; torso.add(bag);
+      for (const sd of [-1, 1]) {
+        const strap = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.42, 0.02), cMat(0x1a1c1e));
+        strap.position.set(sd * 0.13, 0.36, 0.185); strap.rotation.x = 0.1; torso.add(strap);
       }
     }
+    // ---- head: neck, a painted face, ears, hair with a name
+    const headG = new THREE.Group(); headG.position.y = 0.68; torso.add(headG);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.078, 0.16, 10), skinM);
+    neck.position.y = 0.01; headG.add(neck);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.152, 20, 15), skinM);
+    head.scale.set(0.92, 1.08, 0.98); head.position.y = 0.2; head.castShadow = true; headG.add(head);
+    const faceTex = (spec.id11 ? castFaceTex(spec.id11) : null) ?? streetFaceTex(female, seed11, elder);
+    const face = facePatch(faceTex, 0.152);
+    headG.add(face);
+    group.userData.face11 = face; group.userData.id11 = spec.id11 ?? "";
+    (group.userData.detail11 ??= [] as THREE.Object3D[]).push(face);
+    const ears = earsMesh(skinM); headG.add(ears);
+    (group.userData.detail11 as THREE.Object3D[]).push(ears);
+    const legacy = spec.hair;
+    const hairPick: HairStyle | "wrap" | "hijab" | "cap" | "kofia" = spec.hair11
+      ?? (police ? (female ? "bun" : "crop")
+      : legacy === 2 ? (female ? "wrap" : elder ? "grey" : "kofia")
+      : legacy === 3 ? "hijab"
+      : legacy === 4 ? (rr() < 0.5 ? "braids" : "puff")
+      : legacy === 5 ? "long"
+      : legacy === 1 ? "cap"
+      : legacy === 6 ? "kofia"
+      : legacy === 0 ? (elder ? "grey" : rr() < 0.5 ? "crop" : rr() < 0.75 ? "fade" : "waves")
+      : female ? (["wrap", "braids", "bun", "ponytail", "long", "puff", "cornrows", "hijab", "afro", "braids"] as const)[Math.floor(rr() * 10)] as HairStyle | "wrap" | "hijab"
+      : elder ? (rr() < 0.5 ? "grey" : rr() < 0.75 ? "kofia" : "bald")
+      : (["crop", "fade", "fade", "waves", "afro", "cornrows", "dreads", "cap", "kofia", "bald"] as const)[Math.floor(rr() * 10)] as HairStyle | "cap" | "kofia");
+    const hairHex = elder && hairPick !== "grey" && rr() < 0.5 ? 0x4a4238 : 0x1a140e;
+    if (hairPick === "wrap") {
+      const wrapM = new THREE.MeshStandardMaterial({ map: kangaTexs[Math.floor(rr() * kangaTexs.length)] ?? RP(kangaTexs), roughness: 0.9 });
+      const wrap = new THREE.Mesh(new THREE.SphereGeometry(0.175, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.57), wrapM);
+      wrap.position.set(0, 0.235, -0.015); wrap.scale.set(0.98, 1.18, 1.02); wrap.rotation.x = -0.68;
+      wrap.castShadow = true; headG.add(wrap);
+      const knot = new THREE.Mesh(mergeGeos([
+        { geo: new THREE.SphereGeometry(0.068, 9, 7), x: 0.1, y: 0.43, z: 0.03, sy: 0.85 },
+        { geo: new THREE.CapsuleGeometry(0.03, 0.12, 3, 7), x: 0.16, y: 0.34, z: 0.02, rz: 0.5 },
+      ]), wrapM);
+      headG.add(knot);
+    } else if (hairPick === "hijab") {
+      const hjM = new THREE.MeshStandardMaterial({ color: RP([0xf0ece2, 0x23272e, 0x7a8aa0, 0xc9a8b8, 0x2e5a6e, 0x5c2d4a]), roughness: 0.92, envMapIntensity: 0.3 });
+      const hj = new THREE.Mesh(new THREE.SphereGeometry(0.185, 16, 12), hjM);
+      hj.scale.set(1, 1.18, 1.02); hj.position.set(0, 0.19, -0.03); hj.castShadow = true; headG.add(hj);
+      const drape = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.27, 0.36, 14, 1, true),
+        new THREE.MeshStandardMaterial({ color: hjM.color, roughness: 0.92, side: THREE.DoubleSide }));
+      drape.position.y = -0.02; headG.add(drape);
+      head.position.z = 0.038; face.position.z = 0.038; ears.visible = false;
+    } else if (hairPick === "cap") {
+      const under = hairGroup(female ? "ponytail" : "crop", hairHex, seed11);
+      if (under) headG.add(under);
+      const capC = spec.cap ?? RP([0xc2202e, 0x1d4ed8, 0x16a34a, 0x23272e, 0xe8b13a]);
+      const capM = clothingMaterial("plain", capC, seed11 + 5);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.168, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), capM);
+      cap.position.set(0, 0.25, -0.008); cap.scale.set(0.96, 0.92, 1.02); cap.rotation.x = -0.12; cap.castShadow = true; headG.add(cap);
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.165, 0.016, 14, 1, false, -0.95, 1.9), capM);
+      brim.position.set(0, 0.275, 0.075); brim.scale.set(1, 1, 1.3); headG.add(brim);
+      const btn = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 6), capM);
+      btn.position.y = 0.405; headG.add(btn);
+    } else if (hairPick === "kofia") {
+      const kofiaTex11 = canvasTex(128, 64, (c, w, h) => {
+        c.fillStyle = "#f4efe2"; c.fillRect(0, 0, w, h);
+        c.strokeStyle = "#c9a86a"; c.lineWidth = 2;
+        for (let x = 0; x < w; x += 16) {
+          c.beginPath(); c.moveTo(x, h); c.lineTo(x + 8, 8); c.lineTo(x + 16, h); c.stroke();
+          c.beginPath(); c.arc(x + 8, h - 14, 4, 0, 7); c.stroke();
+        }
+        c.fillStyle = "#8a6a34"; c.fillRect(0, h - 6, w, 6);
+      });
+      const kofia = new THREE.Mesh(new THREE.CylinderGeometry(0.148, 0.163, 0.14, 16, 1, true),
+        new THREE.MeshStandardMaterial({ map: kofiaTex11, roughness: 0.9, side: THREE.DoubleSide }));
+      kofia.position.y = 0.34; kofia.castShadow = true; headG.add(kofia);
+      const kTop = new THREE.Mesh(new THREE.CircleGeometry(0.148, 16), cMat(0xf4efe2));
+      kTop.rotation.x = -Math.PI / 2; kTop.position.y = 0.41; headG.add(kTop);
+    } else {
+      const hg = hairGroup(hairPick, hairHex, seed11);
+      if (hg) headG.add(hg);
+    }
+    if (police) { // the cap goes over the bun, the way Inspector Lema wears it
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.162, 0.172, 0.1, 16), cMat(0x1d2c4e));
+      cap.position.y = 0.335; headG.add(cap);
+      const top2 = new THREE.Mesh(new THREE.SphereGeometry(0.162, 16, 9, 0, Math.PI * 2, 0, Math.PI * 0.5), cMat(0x1d2c4e));
+      top2.position.y = 0.375; top2.scale.y = 0.6; headG.add(top2);
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.165, 0.018, 14, 1, false, -0.95, 1.9),
+        new THREE.MeshStandardMaterial({ color: 0x11141a, roughness: 0.25, envMapIntensity: 0.8 }));
+      brim.position.set(0, 0.295, 0.06); brim.scale.set(1, 1, 1.25); headG.add(brim);
+      const capBadge = new THREE.Mesh(new THREE.CircleGeometry(0.04, 10),
+        new THREE.MeshStandardMaterial({ color: 0xf5d76e, metalness: 0.85, roughness: 0.3 }));
+      capBadge.position.set(0, 0.345, 0.175); headG.add(capBadge);
+    }
+    if (female && hairPick !== "hijab" && rr() < 0.65) headG.add(earringsMesh(seed11));
     const arms: Figure["arms"] = [], legs: Figure["legs"] = [];
-    const sleeveM = police || R() < 0.55 ? topM : skinM;
+    const shortSleeve = !police && rr() < 0.5;
+    const bareArms = shortSleeve && rr() < 0.35;
+    const shorts = !police && !kanga && rr() < 0.16;
+    const shoeKind = police ? "boot" as const
+      : kanga || rr() < 0.3 ? "sandal" as const
+      : rr() < 0.82 ? "sneaker" as const : "flat" as const;
+    const shoeHex = police ? 0x14161a : RP([0xf4f4f2, 0x23272e, 0xc2202e, 0x6b4a2f, 0x38b6d8, 0xe8b13a]);
     for (const sx of [-1, 1]) {
-      const sh = limb(0.082, 0.23, sleeveM);
-      sh.position.set(sx * 0.27, 0.55, 0); torso.add(sh);
-      const el = limb(0.066, 0.21, skinM);
+      const sh = limb(0.082 * B.limb, 0.23, bareArms ? skinM : sleeveHexM);
+      sh.position.set(sx * B.sh, 0.55, 0); torso.add(sh);
+      if (shortSleeve) {  // a sleeve cuff, so bare arms read as a T-shirt
+        const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.088 * B.limb, 0.092 * B.limb, 0.09, 10), sleeveHexM);
+        cuff.position.y = -0.1; sh.add(cuff);
+      }
+      const el = limb(0.064 * B.limb, 0.21, skinM);
       el.position.y = -0.33; sh.add(el);
-      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 7), skinM);
-      hand.position.y = -0.35; el.add(hand);
+      const hand = handGroup(skinM, sx, female && rr() < 0.55 ? seed11 : -1);
+      hand.position.y = -0.315; hand.rotation.y = sx * -1.15; hand.rotation.x = 0.12;
+      el.add(hand);
+      (group.userData.detail11 as THREE.Object3D[]).push(hand);
+      if (rr() < 0.3 && sx < 0) {   // a watch, or beads
+        const w = new THREE.Mesh(new THREE.TorusGeometry(0.068 * B.limb, 0.016, 6, 14),
+          new THREE.MeshStandardMaterial({ color: rr() < 0.5 ? 0xd8dde2 : 0x8a2a3a, metalness: 0.7, roughness: 0.3 }));
+        w.position.y = -0.28; w.rotation.x = Math.PI / 2; el.add(w);
+      }
       arms.push({ sh, el });
-      const hip = limb(0.11, 0.3, botM);
-      hip.position.set(sx * 0.12, -0.04, 0); hips.add(hip);
-      const knee = limb(0.086, 0.3, R() < 0.25 && !police ? skinM : botM);
+      const hip = limb(0.11 * B.limb, 0.3, botM);
+      (hip.children[0] as THREE.Mesh).rotation.y = Math.PI;
+      hip.position.set(sx * 0.12 * B.pel, -0.04, 0); hips.add(hip);
+      const knee = limb(0.084 * B.limb, 0.3, shorts ? skinM : botM);
+      (knee.children[0] as THREE.Mesh).rotation.y = Math.PI;
       knee.position.y = -0.46; hip.add(knee);
-      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.28),
-        cMat(police ? 0x14161a : RP([0xf4f4f2, 0x23272e, 0xc2202e, 0x6b4a2f, 0x38b6d8])));
-      shoe.position.set(0, -0.47, 0.05); knee.add(shoe);
+      const shoe = shoeGroup(shoeKind, shoeHex, skinM);
+      shoe.position.y = -0.395; knee.add(shoe);
       legs.push({ hip, knee });
     }
     // phone (shown while calling / chatting)
     if (spec.shades) {
-      const sh2 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.055, 0.03),
-        new THREE.MeshStandardMaterial({ color: 0x0c0e12, roughness: 0.12 }));
-      sh2.position.set(0, 0.225, 0.15); headG.add(sh2);
+      const sh2 = new THREE.Group();
+      const lensM = new THREE.MeshPhysicalMaterial({ color: 0x0c0e12, roughness: 0.08, clearcoat: 1, envMapIntensity: 1.4 });
+      for (const sd of [-1, 1]) {
+        const lens = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 8), lensM);
+        lens.scale.set(1.15, 0.82, 0.32); lens.position.set(sd * 0.062, 0, 0); sh2.add(lens);
+        const armT = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.012, 0.15), cMat(0x14161a));
+        armT.position.set(sd * 0.125, 0.02, -0.07); sh2.add(armT);
+      }
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.012), cMat(0x14161a));
+      bridge.position.y = 0.015; sh2.add(bridge);
+      sh2.position.set(0, 0.215, 0.148); headG.add(sh2);
     }
     if (spec.chain) {
       const ch = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.013, 6, 18),
         new THREE.MeshStandardMaterial({ color: 0xe8c25e, roughness: 0.25, metalness: 0.9 }));
-      ch.position.set(0, 0.52, 0.13); ch.rotation.x = 0.5; torso.add(ch);
+      ch.position.set(0, 0.52, 0.15); ch.rotation.x = 0.5; torso.add(ch);
+      const pendant = new THREE.Mesh(new THREE.CircleGeometry(0.028, 10),
+        new THREE.MeshStandardMaterial({ color: 0xf5d76e, roughness: 0.2, metalness: 0.95 }));
+      pendant.position.set(0, 0.43, 0.21); torso.add(pendant);
     }
     const phone = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.15, 0.08), cMat(0x11141a));
     phone.visible = false;
@@ -2781,6 +3068,7 @@ export function createGame(
     stick.position.y = 0.15; umbrella.add(stick);
     umbrella.position.set(0.3, 1.55, 0.12); umbrella.rotation.z = -0.1;
     umbrella.visible = false; group.add(umbrella);
+    blobShadow11(group, 0.42, 0.42);
     group.scale.setScalar(sc);
     return { group, hips, torso, headG, arms, legs, umbrella, phone, sc };
   }
@@ -2793,25 +3081,39 @@ export function createGame(
     const b = blend, p = phase;
     const running = pose === "flee" || pose === "officer";
     const amp = (running ? 1 : 0.6) * b;
+    // 1.1 gait: feet plant and push instead of skating, knees lift on
+    // the swing through, hips roll, shoulders counter-rotate, and the
+    // head stays level the way a real head insists on doing. An injured
+    // leg (userData.limp11) shortens its stride and drops the hip.
+    const limp = (f.group.userData.limp11 as number | undefined) ?? 0;
+    const swing = (x: number) => Math.sin(x) + Math.sin(2 * x) * 0.14;   // dwell at footfall
     f.legs.forEach((leg, i) => {
       const ph = p + (i === 0 ? 0 : Math.PI);
-      leg.hip.rotation.x = Math.sin(ph) * amp;
-      leg.knee.rotation.x = Math.max(0, -Math.sin(ph - 0.7)) * amp * 1.3 + 0.05 * b;
-      leg.hip.rotation.z = 0;
+      const hurt = i === 1 ? limp : 0;
+      leg.hip.rotation.x = swing(ph) * amp * (1 - hurt * 0.55) + hurt * 0.12 * b;
+      const lift = Math.max(0, -Math.sin(ph - 0.55));
+      leg.knee.rotation.x = (lift * lift * (3 - 2 * lift)) * amp * (running ? 1.9 : 1.35) * (1 - hurt * 0.7)
+        + 0.06 * b + hurt * 0.18;
+      leg.hip.rotation.z = (i === 0 ? -1 : 1) * 0.03 * b;
     });
     f.arms.forEach((arm, i) => {
       const ph = p + (i === 0 ? Math.PI : 0);
-      arm.sh.rotation.x = Math.sin(ph) * amp * 0.8;
-      arm.sh.rotation.z = (i === 0 ? -1 : 1) * 0.11;
-      arm.el.rotation.x = -(0.3 + Math.max(0, Math.sin(ph)) * (running ? 0.95 : 0.4)) * (0.3 + b * 0.7);
+      arm.sh.rotation.x = swing(ph) * amp * (running ? 0.95 : 0.72) * (1 - limp * 0.25);
+      arm.sh.rotation.z = (i === 0 ? -1 : 1) * (0.11 + Math.abs(Math.sin(ph)) * 0.05 * b);
+      arm.el.rotation.x = -(0.28 + Math.max(0, Math.sin(ph + 0.3)) * (running ? 1.05 : 0.42)) * (0.3 + b * 0.7)
+        - (i === 1 ? limp * 0.5 : 0);          // the hurt side guards itself
     });
-    f.hips.position.y = 0.98 + Math.abs(Math.cos(p)) * 0.07 * b * (running ? 1.6 : 1) - 0.02 * b
+    const dip = limp * Math.max(0, Math.sin(p)) * 0.09 * b;
+    f.hips.position.y = 0.98 + (Math.abs(Math.cos(p)) - 0.5) * 0.085 * b * (running ? 1.7 : 1) - dip
       + Math.sin(t * 1.7) * 0.008 * (1 - b);
-    f.hips.rotation.y = Math.sin(p) * 0.09 * b;
-    f.torso.rotation.x = (running ? 0.26 : 0.07) * b;
-    f.torso.rotation.y = -Math.sin(p) * 0.12 * b;
-    f.headG.rotation.y = Math.sin(t * 0.45) * 0.18 * (1 - b);
-    f.headG.rotation.x = 0;
+    f.hips.rotation.y = Math.sin(p) * 0.1 * b;
+    f.hips.rotation.z = Math.cos(p) * 0.055 * b + limp * 0.1 * b;
+    f.torso.rotation.x = (running ? 0.24 : 0.06) * b + limp * 0.14 + Math.sin(t * 1.7) * 0.012 * (1 - b);
+    f.torso.rotation.y = -Math.sin(p) * 0.14 * b;
+    f.torso.rotation.z = -Math.cos(p) * 0.04 * b;
+    f.headG.rotation.y = Math.sin(t * 0.45) * 0.18 * (1 - b) + Math.sin(p) * 0.03 * b;
+    f.headG.rotation.x = -(running ? 0.14 : 0.03) * b;   // eyes on the road, not the sky
+    f.headG.rotation.z = Math.cos(p) * 0.02 * b;
     f.phone.visible = pose === "phone";
     const [a0, a1] = f.arms as [Figure["arms"][number], Figure["arms"][number]];
     if (pose === "handsup") {
@@ -2880,12 +3182,28 @@ export function createGame(
       a1.sh.rotation.x = -0.4 + Math.sin(t * 1.8) * 0.14; a1.el.rotation.x = -1.1;
       f.torso.rotation.x = 0.08;
     } else if (pose === "eat") {
+      // a real meal, in phases: lean in and scoop, bring it up, chew
+      // with the jaw working, then sit back and say something about it
       f.hips.position.y = 0.6;
-      f.legs.forEach((leg) => { leg.hip.rotation.x = -1.45; leg.knee.rotation.x = 1.35; });
-      const bite = Math.max(0, Math.sin(t * 1.6));
-      a1.sh.rotation.x = -0.75 - bite * 0.2; a1.el.rotation.x = -0.7 - bite * 1.3;
-      a0.sh.rotation.x = -0.65; a0.el.rotation.x = -0.9;
-      f.headG.rotation.x = 0.26 - bite * 0.14; f.torso.rotation.x = 0.14;
+      f.legs.forEach((leg, i) => {
+        leg.hip.rotation.x = -1.45; leg.hip.rotation.z = (i === 0 ? -1 : 1) * 0.14;
+        leg.knee.rotation.x = 1.35 - (i === 1 ? Math.max(0, Math.sin(t * 2.2)) * 0.12 : 0);
+      });
+      const cyc = (t * 0.24) % 1;
+      const scoop = cyc < 0.22 ? Math.sin(cyc / 0.22 * Math.PI) : 0;
+      const lift = cyc >= 0.18 && cyc < 0.42 ? Math.sin((cyc - 0.18) / 0.24 * Math.PI) : 0;
+      const chew = cyc >= 0.34 && cyc < 0.72 ? 1 : 0;
+      const talk = cyc >= 0.72 ? 1 : 0;
+      a1.sh.rotation.x = -0.72 - scoop * 0.3 - lift * 0.18 + talk * Math.sin(t * 3.4) * 0.14;
+      a1.sh.rotation.z = 0.16 - lift * 0.1;
+      a1.el.rotation.x = -0.75 + scoop * 0.35 - lift * 1.5 - talk * 0.25;
+      a0.sh.rotation.x = -0.68 - scoop * 0.12; a0.el.rotation.x = -1.0;
+      f.torso.rotation.x = 0.16 + scoop * 0.14 - talk * 0.1;
+      f.torso.rotation.y = talk * Math.sin(t * 1.1) * 0.12;
+      f.headG.rotation.x = 0.3 + scoop * 0.14 - lift * 0.2 - talk * 0.26
+        + chew * Math.abs(Math.sin(t * 10.5)) * 0.07;
+      f.headG.rotation.y = talk * Math.sin(t * 0.9) * 0.3;
+      f.headG.rotation.z = chew * Math.sin(t * 10.5) * 0.03;
     } else if (pose === "text") {
       f.phone.visible = true;
       a0.sh.rotation.x = -0.55; a0.el.rotation.x = -1.5;
@@ -3097,6 +3415,7 @@ export function createGame(
     fightT: number; swingT: number; socialT: number; partner: Npc | null; shopPhase: number;
     witnessMark: THREE.Sprite;
     region8?: string; gx8?: number; gz8?: number; home8?: { x: number; z: number; face: number }; wait8?: number;
+    r11?: PersonR11;
   }
   const npcs: Npc[] = [];
   const officers: Npc[] = [];
@@ -3155,6 +3474,8 @@ export function createGame(
     n.bubble.visible = true; n.bubbleT = dur;
   }
   function placeNpc(n: Npc, nearPlayer = true) {
+    resetPerson11(n);
+    if (n.carry) n.carry.visible = true;
     if (placeNpc8(n)) return;
     if (n.kind === "idle") {
       const s = IDLE_SPOTS[n.spot % IDLE_SPOTS.length] as (typeof IDLE_SPOTS)[number];
@@ -3243,24 +3564,7 @@ export function createGame(
     let pose: Pose = "idle";
     n.timer -= dt;
 
-    if (n.state === "down") {
-      n.downT -= dt;
-      n.x += n.vx * dt; n.z += n.vz * dt;
-      n.vx *= Math.exp(-3.2 * dt); n.vz *= Math.exp(-3.2 * dt);
-      const c = collideCircle(n.x, n.z, 0.45); n.x = c.x; n.z = c.z;
-      n.fig.group.rotation.x = lerp(n.fig.group.rotation.x, -Math.PI / 2 + 0.08, 1 - Math.exp(-9 * dt));
-      n.fig.group.position.set(n.x, 0.22, n.z);
-      n.fig.group.rotation.y = n.heading;
-      if (n.downT <= 0) { // gets up, limps away — nobody dies in Bongo City
-        n.fig.group.rotation.x = 0; n.fig.group.position.y = 0;
-        n.walkSpeed = Math.max(0.8, n.walkSpeed * 0.8); n.hp = 65; n.witnessMark.visible = false;
-        n.state = "flee"; n.timer = 4;
-        n.tx = clamp(n.x + RI(-30, 30), -165, 130); n.tz = clamp(n.z + RI(-30, 30), -165, 165);
-        say(n, RP(["Jamani… mguu wangu", "Mungu wangu!", "Polisi wapi?"]), 2.6);
-      }
-      if (n.bubbleT > 0) { n.bubbleT -= dt; if (n.bubbleT <= 0) n.bubble.visible = false; }
-      return;
-    }
+    if (n.state === "down") { updateDown11(n, dt); return; }
 
     const raining = rainAmt > 0.25;
     const umbrellaUp = raining && n.hasUmbrella && n.state !== "flee" && n.state !== "handsup";
@@ -3626,6 +3930,8 @@ export function createGame(
     v.group.rotation.z = lerp(v.group.rotation.z,
       clamp(v.isBike ? -v.steerVis * Math.min(1, Math.abs(speed) / 8) * 0.8 : -v.steerVis * speed * 0.004, -0.45, 0.45),
       1 - Math.exp(-6 * dt));
+    speed = aiCollide11(v, speed);
+    v.vx = Math.sin(v.heading) * speed; v.vz = Math.cos(v.heading) * speed;
     return speed;
   }
   function updateTrafficCar(v: Vehicle, dt: number, night: number) {
@@ -3701,14 +4007,19 @@ export function createGame(
     // ran over / bumped the player on foot
     if (!state.vehicle && ai.speed > 3.5) {
       const d = Math.hypot(v.group.position.x - state.x, v.group.position.z - state.z);
-      if (d < v.radius + 0.55 && state.y < 0.5) {
-        state.health = clamp(state.health - ai.speed * 2.4, 0, 100);
+      if (d < v.radius + 0.55 && state.y < 0.5 && playerDownT11 <= 0) {
+        const hit = ai.speed;
+        state.health = clamp(state.health - hit * 2.6 * diff10().damage, 0, 100);
         state.shake = 0.9;
         const a = Math.atan2(state.x - v.group.position.x, state.z - v.group.position.z);
-        state.x += Math.sin(a) * 3.2; state.z += Math.cos(a) * 3.2;
-        ai.speed = 0; ai.dwell = Math.max(ai.dwell, 2.5);
-        audio.crash(0.4); scareAround(state.x, state.z, 15, true);
-        onToast("Gari limekugonga — watch the daladala!");
+        state.x += Math.sin(a) * clamp(hit * 0.35, 1.5, 5) + v.vx * 0.12;
+        state.z += Math.cos(a) * clamp(hit * 0.35, 1.5, 5) + v.vz * 0.12;
+        const cc = collideCircle(state.x, state.z, 0.45, true); state.x = cc.x; state.z = cc.z;
+        knockPlayer11(a, hit > 10 ? 2.6 : 1.5);
+        dentVehicle11(v, state.x, state.z, Math.sin(a), Math.cos(a), hit * 0.45);
+        ai.speed = 0; ai.dwell = Math.max(ai.dwell, 4);
+        audio.crash(0.4); audio.skid(0.8); scareAround(state.x, state.z, 15, true);
+        onToast(hit > 10 ? "💥 Gari limekutupa — you're lucky to be breathing" : "Gari limekugonga — watch the daladala!");
       }
     }
     // too far away to matter: recycle nearer the action
@@ -4113,8 +4424,9 @@ export function createGame(
   rain.frustumCulled = false; rain.visible = false;
   scene.add(rain);
   // puddle sheen that fades in with the rain
-  const puddleMat = new THREE.MeshPhongMaterial({
-    color: 0x2a3a48, transparent: true, opacity: 0, shininess: 220, specular: 0xaac8e0, depthWrite: false,
+  const puddleMat = new THREE.MeshStandardMaterial({
+    color: 0x36485a, transparent: true, opacity: 0, roughness: 0.05, metalness: 0.1,
+    envMapIntensity: 2.2, depthWrite: false,
   });
   {
     const puddles = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 14), puddleMat, 130);
@@ -4166,7 +4478,7 @@ export function createGame(
       rainMat.opacity = rainAmt * 0.75;
       rain.position.set(state.x, 0, state.z);
       const fall = (17 + rainAmt * 9) * dt, drift = windAmt * 5.5 * dt;
-      const n = Math.floor(RAIN_N * clamp(rainAmt + 0.25, 0, 1));
+      const n = Math.floor(RAIN_N * clamp(rainAmt + 0.25, 0, 1) * (0.35 + qual10().particles * 0.65));
       for (let i = 0; i < RAIN_N; i++) {
         if (i > n) { rainPos[i * 3 + 1] = -50; continue; }
         let y = (rainPos[i * 3 + 1] ?? 0) - fall;
@@ -4180,15 +4492,16 @@ export function createGame(
     // wet roads: darker, glossier, puddles mirror the sky
     const wet = clamp(rainAmt * 1.25, 0, 1);
     for (const m of roadMats) {
-      m.roughness = lerp(0.95, 0.32, wet);
+      m.roughness = lerp(0.95, 0.14, wet);
       const g = lerp(1, 0.62, wet);
-      if (m === asphaltPlain) m.color.setRGB(0.263 * g, 0.278 * g, 0.302 * g);
-      else m.color.setScalar(g);
+      m.color.setScalar(g);
+      m.envMapIntensity = lerp(0.25, 1.5, wet);   // 1.1: wet tarmac mirrors sky and lamps
     }
-    sidewalkMat.color.setRGB(0.741 * lerp(1, 0.78, wet), 0.706 * lerp(1, 0.78, wet), 0.635 * lerp(1, 0.8, wet));
+    for (const m of sidewalkMats11) { m.color.setScalar(lerp(1, 0.74, wet)); m.roughness = lerp(0.95, 0.5, wet); m.envMapIntensity = lerp(0.25, 0.9, wet); }
     puddleMat.opacity = wet * 0.72;
     // flags snap in the wind
     for (const flag of flags) {
+      if (!flag.visible || Math.abs(flag.position.x - state.x) > 130 || Math.abs(flag.position.z - state.z) > 130) continue;
       const pos = (flag.geometry as THREE.PlaneGeometry).attributes.position as THREE.BufferAttribute;
       for (let i = 0; i < pos.count; i++) {
         const fx = pos.getX(i);
@@ -4251,13 +4564,14 @@ export function createGame(
   let ensureT = 0;
   function ensureCounts() {
     const act = cityActivity();
-    const npcTarget = Math.round(qual10().npcs * clamp(act, 0.35, 1.1));
-    const trafficTarget = Math.round(qual10().traffic * clamp(act, 0.4, 1.08));
+    const popK = perf11.cullMul < 0.75 ? 0.72 : 1;
+    const npcTarget = Math.round(qual10().npcs * popK * clamp(act, 0.35, 1.1));
+    const trafficTarget = Math.round(qual10().traffic * popK * clamp(act, 0.4, 1.08));
     const isDay = state.time > 6 && state.time < 20.5;
     let active = npcs.filter((n) => n.active);
     // market empties at night, fills by day
     for (const n of npcs) {
-      if (n.active && n.kind === "market" && !isDay && Math.hypot(n.x - state.x, n.z - state.z) > 55) {
+      if (n.active && n.state !== "down" && n.kind === "market" && !isDay && Math.hypot(n.x - state.x, n.z - state.z) > 55) {
         n.active = false; n.fig.group.visible = false;
       }
     }
@@ -4271,7 +4585,7 @@ export function createGame(
         active.push(n);
       }
     } else if (active.length > npcTarget + 3) {
-      const far = active.filter((n) => Math.hypot(n.x - state.x, n.z - state.z) > 70);
+      const far = active.filter((n) => n.state !== "down" && Math.hypot(n.x - state.x, n.z - state.z) > 70);
       for (const n of far.slice(0, active.length - npcTarget)) { n.active = false; n.fig.group.visible = false; }
     }
     // walkers who drifted too far away come back into the player's part of town
@@ -4330,20 +4644,30 @@ export function createGame(
         if (!n.active || n.state === "down") continue;
         const d = Math.hypot(n.x - state.x, n.z - state.z);
         if (d > 26) continue;
-        if (d < pv.radius + 0.7 && playerSpeed > 2.2) {
-          // hit: thrown aside, down for a while, then limps off
-          n.state = "down"; n.downT = RI(5, 9);
+        if (d < pv.radius + 0.7 && playerSpeed > 2.2 && vr11(pv).y < 1.2) {
+          // 1.1: the speedometer decides. A nudge bruises, a daladala
+          // pace breaks bones, and fast is fast — they go over the
+          // bonnet and the ambulance comes for a body, not a patient.
           const a = Math.atan2(n.x - state.x, n.z - state.z);
-          n.vx = Math.sin(a) * (4 + playerSpeed * 0.55) + pv.vx * 0.35;
-          n.vz = Math.cos(a) * (4 + playerSpeed * 0.55) + pv.vz * 0.35;
+          const child = n.role === "child";
+          const outcome = child ? (playerSpeed > 9 ? "serious" : "hurt")   // children survive Bongo City. Always.
+            : playerSpeed > 16 ? "dead"
+            : playerSpeed > 11 ? (Math.random() < 0.45 ? "dead" : "serious")
+            : playerSpeed > 6.5 ? (Math.random() < 0.6 ? "serious" : "hurt")
+            : "hurt";
+          knockPerson11(n,
+            Math.sin(a) * (3 + playerSpeed * 0.4) + pv.vx * 0.72,
+            Math.cos(a) * (3 + playerSpeed * 0.4) + pv.vz * 0.72,
+            clamp(playerSpeed * 0.34, 1, 8.5), outcome, "gari");
           n.heading = a;
-          n.bubble.visible = false;
-          audio.crash(0.35); audio.scream(0.7);
+          audio.crash(0.35); audio.bodyThud(0.9); audio.scream(0.7);
           state.shake = Math.max(state.shake, 0.45);
+          pv.vx *= 0.94; pv.vz *= 0.94;
+          if (playerSpeed > 9) dentVehicle11(pv, n.x, n.z, Math.sin(a), Math.cos(a), playerSpeed * 0.5);
           scareAround(state.x, state.z, 22, true);
-          if (n.kind === "officer") addHeat(170, "Running down an officer");
-          else reportCrime(playerSpeed > 12 ? "Hit and run — mtu amegongwa" : "Hitting a pedestrian",
-            playerSpeed > 12 ? 150 : 105, state.x, state.z);
+          if (n.kind === "officer") addHeat(outcome === "dead" ? 320 : 170, outcome === "dead" ? "Kumuua afande — an officer is dead" : "Running down an officer");
+          else reportCrime(outcome === "dead" ? "Mtu amekufa barabarani — vehicular homicide" : playerSpeed > 12 ? "Hit and run — mtu amegongwa" : "Hitting a pedestrian",
+            outcome === "dead" ? 260 : playerSpeed > 12 ? 150 : 105, state.x, state.z);
           continue;
         }
         // a fast car bearing down on you is terrifying
@@ -4364,8 +4688,19 @@ export function createGame(
       }
     }
 
-    for (const n of npcs) updateNpc(n, dt);
-    for (const v of traffic) updateTrafficCar(v, dt, night);
+    // A trader 80 metres away doesn't need 60 decisions a second.
+    npcs.forEach((n, i) => {
+      if (!n.active) return;
+      const far = Math.abs(n.x - state.x) > 55 || Math.abs(n.z - state.z) > 55;
+      if (far && n.state !== "down" && (frame + i) % 3 !== 0) return;
+      updateNpc(n, far ? dt * 3 : dt);
+    });
+    traffic.forEach((v, i) => {
+      if (!v.ai?.active) return;
+      const far = Math.abs(v.group.position.x - state.x) > 75 || Math.abs(v.group.position.z - state.z) > 75;
+      if (far && (frame + i) % 2 !== 0) return;
+      updateTrafficCar(v, far ? dt * 2 : dt, night);
+    });
 
     // ---- police response ----
     const stars = wantedStars();
@@ -4538,10 +4873,25 @@ export function createGame(
     const o = OUTFITS[id] ?? OUTFITS.street as (typeof OUTFITS)[string];
     life.outfit = o.id;
     jacket.color.set(o.top);
-    jacket.map = o.kanga >= 0 ? kangaTex(o.kanga) : null;
+    jacket.map = null;
     jacket.needsUpdate = true;
+    // 1.1: the chest wears the real garment — seams, zip, print — while
+    // the sleeves stay plain cloth, the way clothes actually work
+    const topKind11: TopKind = o.id === "suit" || o.id === "wedding9" ? "jacket"
+      : o.id === "hoodie" ? "hoodie"
+      : o.id === "kanzu" || o.id === "agbada9" || o.id === "shuka9" ? "plain"
+      : o.id === "police9" || o.id === "safari" ? "khaki"
+      : o.id === "denim" ? "jacket"
+      : o.id === "sport" || o.id === "gym9o" || o.id === "bongo" || o.id === "pwani" ? "tee"
+      : o.id === "street" ? "jacket" : "shirt";
+    chest.material = o.kanga >= 0
+      ? new THREE.MeshStandardMaterial({ map: kangaTex(o.kanga), roughness: 0.9 })
+      : clothingMaterial(topKind11, o.top, 4242);
+    shirtFront.visible = o.id === "street" || o.id === "suit" || o.id === "wedding9" || o.id === "gold";
     shirt.color.set(o.front);
-    pants.color.set(o.bottom);
+    pants.color.set(0xffffff);
+    pants.map = (trousersMaterial(o.bottom, 4242) as THREE.MeshStandardMaterial).map;
+    pants.needsUpdate = true;
     shoeMat.color.set(o.shoes);
     soleMat.color.set(o.sole);
     shades.visible = o.shades;
@@ -4974,6 +5324,7 @@ export function createGame(
   // phone (or a software renderer) simply stopped for half a minute.
   const lampPool = [new THREE.PointLight(0xffd9a0, 0, 11, 1.7), new THREE.PointLight(0xffd9a0, 0, 11, 1.7)];
   for (const l of lampPool) scene.add(l);
+  tierLights11.push({ l: lampPool[1] as THREE.PointLight, min: 1 });
   function aimLamps() {
     const inst = interior;
     if (!inst || !inst.lamps.length) { for (const l of lampPool) l.intensity = 0; return; }
@@ -5060,6 +5411,7 @@ export function createGame(
     hiddenChildren = [];
     indoorLight.intensity = 0;
     for (const l of lampPool) l.intensity = 0;
+    updateCulling11(true);
     updateSky(); // restores the sky, the fog distances and the sun
   }
   function loadFloor(rec: BuildingRec, floor: number, breakIn: boolean, spawnAt?: { x: number; z: number; heading: number }) {
@@ -5570,7 +5922,7 @@ export function createGame(
     n.socialT -= dt; n.swingT -= dt;
     if (n.state === "hit") {
       if (n.timer <= 0) {
-        if (n.hp <= 0) { n.state = "down"; n.downT = RI(6, 10); }
+        if (n.hp <= 0) knockPerson11(n, Math.sin(n.heading) * -1.5, Math.cos(n.heading) * -1.5, 0.8, "out", "ngumi");
         else if (n.kind === "officer" || n.tough > 0.62 || (n.tough > 0.4 && R() < 0.65)) {
           n.state = "fight"; n.fightT = 14; n.swingT = 0.45;
           say(n, RP(["Sasa utaona!", "Unanipiga mimi?!", "Karibu basi!"]), 2);
@@ -5763,6 +6115,28 @@ export function createGame(
     else reportCrime(target.hp <= 0 ? "Assault — mtu amedondoka" : "A street scuffle",
       target.hp <= 0 ? 95 : 30, state.x, state.z, target);
   }
+  const foodProp11 = (() => {
+    const g = new THREE.Group();
+    const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.12, 0.035, 14),
+      new THREE.MeshStandardMaterial({ color: 0xf4f4f2, roughness: 0.35 }));
+    g.add(plate);
+    const chips = new THREE.Mesh(mergeGeos(Array.from({ length: 9 }, (_, i) => ({
+      geo: new THREE.BoxGeometry(0.035, 0.03, 0.13),
+      x: Math.sin(i * 2.4) * 0.07, y: 0.035 + (i % 3) * 0.018, z: Math.cos(i * 2.4) * 0.07,
+      ry: i * 0.8, rx: (i % 3 - 1) * 0.25,
+    }))), new THREE.MeshStandardMaterial({ color: 0xe8b95e, roughness: 0.9 }));
+    g.add(chips);
+    const egg = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 7),
+      new THREE.MeshStandardMaterial({ color: 0xf2d492, roughness: 0.85 }));
+    egg.scale.y = 0.4; egg.position.set(0.03, 0.055, -0.02); g.add(egg);
+    const kachumbari = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6),
+      new THREE.MeshStandardMaterial({ color: 0xc23a2a, roughness: 0.9 }));
+    kachumbari.scale.y = 0.5; kachumbari.position.set(-0.09, 0.045, 0.07); g.add(kachumbari);
+    g.position.set(-0.24, 1.12, 0.4);
+    g.visible = false;
+    player.add(g);
+    return g;
+  })();
   function posePlayerActions() {
     if (combat.animT > 0) {
       const k = Math.sin(clamp(1 - combat.animT / 0.44, 0, 1) * Math.PI);
@@ -5780,12 +6154,25 @@ export function createGame(
       }
       hips.position.y = 0.95;
     } else if (life.eatT > 0) {
-      const bite = Math.max(0, Math.sin(elapsed * 7));
-      arms[1]!.sh.rotation.x = -0.8 - bite * 0.25;
-      arms[1]!.el.rotation.x = -0.8 - bite * 1.35;
-      arms[0]!.sh.rotation.x = -0.65; arms[0]!.el.rotation.x = -1.1;
-      headG.rotation.x = 0.22 - bite * 0.12;
-    }
+      // plate in one hand, spoon in the other, and Baraka actually chews
+      foodProp11.visible = true;
+      const cyc = (elapsed * 0.55) % 1;
+      const scoop = cyc < 0.3 ? Math.sin(cyc / 0.3 * Math.PI) : 0;
+      const lift = cyc >= 0.26 && cyc < 0.58 ? Math.sin((cyc - 0.26) / 0.32 * Math.PI) : 0;
+      const chew = cyc >= 0.5 ? 1 : 0;
+      arms[1]!.sh.rotation.x = -0.78 - scoop * 0.22 - lift * 0.15;
+      arms[1]!.sh.rotation.z = 0.12;
+      arms[1]!.el.rotation.x = -0.85 + scoop * 0.3 - lift * 1.45;
+      arms[0]!.sh.rotation.x = -0.72; arms[0]!.sh.rotation.z = -0.2; arms[0]!.el.rotation.x = -1.35;
+      torso.rotation.x = 0.1 + scoop * 0.1;
+      headG.rotation.x = 0.28 + scoop * 0.12 - lift * 0.22 + chew * Math.abs(Math.sin(elapsed * 11)) * 0.08;
+      headG.rotation.z = chew * Math.sin(elapsed * 11) * 0.03;
+      if (Math.random() < 0.16) smokePool11.emit({   // steam off hot chips mayai
+        x: state.x + Math.sin(state.heading) * 0.42, y: state.y + 1.25,
+        z: state.z + Math.cos(state.heading) * 0.42,
+        vy: 0.55, life: 1.1, size: 0.12, grow: 0.35, sway: 0.25,
+        r: 0.92, g: 0.94, b: 0.96, a: 0.4 });
+    } else foodProp11.visible = false;
   }
   function updateIndoorFighters(dt: number) {
     if (!interior) { indoorFighters.clear(); return; }
@@ -5963,6 +6350,39 @@ export function createGame(
     street("Barabara ya Bibi Titi", 60, -30, true); street("Ocean Road", BOULEVARD_X, 40, true);
     street("Mtaa wa Aggrey", -30, 0, false); street("Mtaa wa Morogoro", -90, 60, false);
     street("Upanga Road", 30, -60, false); street("Mtaa wa Sikukuu", -30, 120, false);
+    // 1.1: places you can actually use, with icons — shops, bank,
+    // hospital, polisi, garages, homes, businesses and the story
+    {
+      const icon = (t: string, x: number, z: number, bg: string) => {
+        c.fillStyle = bg; c.strokeStyle = "rgba(255,255,255,.95)"; c.lineWidth = 1.6;
+        c.beginPath(); c.arc(x, z, 8, 0, 7); c.fill(); c.stroke();
+        c.font = "10px Archivo, Arial"; c.textAlign = "center"; c.textBaseline = "middle";
+        c.fillText(t, x, z + 0.5);
+      };
+      if (base > 0.55) for (const r of buildingRecs) {
+        const m: Record<string, [string, string]> = {
+          bank: ["$", "#0a5c3d"], hospital: ["✚", "#a81e14"], police: ["P", "#1d3a8e"],
+          supermarket: ["🛒", "#8a6a10"], clothes: ["👕", "#8e2a5e"], restaurant: ["🍽", "#9a4a08"],
+          hotel: ["H", "#12607e"],
+        };
+        const q = m[r.kind] ?? (r.shopType === "garage" || r.shopType === "customs" ? ["🔧", "#33404a"] as [string, string]
+          : r.kind === "shop" ? ["🛍", "#8a6a10"] as [string, string] : null);
+        if (q) { c.fillStyle = "#fff"; icon(q[0], r.x, r.z, q[1]); c.fillStyle = "#fff"; }
+      }
+      for (const mk of markersNow) {
+        icon(mk.icon || mk.letter, mk.x, mk.z, mk.color);
+        if (base > 0.8) label(mk.label, mk.x, mk.z - 13, 8.5, "#ffffff", 800);
+      }
+      if (wpRoute11.length > 1 && waypoint11) {
+        c.strokeStyle = "rgba(6,40,70,.95)"; c.lineWidth = 6; c.lineJoin = "round"; c.lineCap = "round";
+        c.beginPath(); wpRoute11.forEach((p, i) => i === 0 ? c.moveTo(p.x, p.z) : c.lineTo(p.x, p.z)); c.stroke();
+        c.strokeStyle = "#38b6ff"; c.lineWidth = 3.4;
+        c.beginPath(); wpRoute11.forEach((p, i) => i === 0 ? c.moveTo(p.x, p.z) : c.lineTo(p.x, p.z)); c.stroke();
+        icon("📍", waypoint11.x, waypoint11.z, "#38b6ff");
+        label(`${waypoint11.name} · ${Math.round(Math.hypot(waypoint11.x - state.x, waypoint11.z - state.z))} m`, waypoint11.x, waypoint11.z - 15, 10, "#aee2ff");
+      }
+      if (objective) icon("◆", objective.x, objective.z, objective.color);
+    }
     // you
     const px = interior && outdoorReturn ? outdoorReturn.x : state.x;
     const pz = interior && outdoorReturn ? outdoorReturn.z : state.z;
@@ -6232,11 +6652,36 @@ export function createGame(
   const actors = new Map<string, Actor>();
   function makeActor(id: string): Actor {
     const c = CAST[id] as (typeof CAST)[string];
+    // 1.1: the cast look like themselves — own face, build, hair, clothes
+    const LOOK11: Record<string, Partial<FigSpec>> = {
+      deo: { hair11: "cap", build11: "average", top11: "tee" },
+      neema: { hair11: "braids", build11: "slim" },
+      mama: { hair11: "wrap", build11: "heavy", elder11: true },
+      kifaru: { hair11: "bald", build11: "heavy", top11: "jacket" },
+      tembo: { hair11: "crop", build11: "athletic", top11: "tee" },
+      salu: { hair11: "kofia", build11: "slim", top11: "shirt" },
+      lema: { hair11: "bun", build11: "athletic" },
+      zawadi: { hair11: "cornrows", build11: "athletic", top11: "jacket" },
+      amina: { hair11: "hijab", build11: "average", top11: "shirt" },
+      raha: { hair11: "long", build11: "slim", top11: "tee" },
+      pili: { hair11: "cap", build11: "athletic", top11: "tee" },
+      richi: { hair11: "fade", build11: "average", top11: "jacket" },
+      komba: { hair11: "grey", build11: "slim", elder11: true, top11: "jacket" },
+      kweka: { hair11: "crop", build11: "heavy", top11: "khaki" },
+      juma: { hair11: "cap", build11: "slim", elder11: true, top11: "shirt" },
+      zuhura: { hair11: "cap", build11: "average", top11: "shirt" },
+      sifa: { hair11: "ponytail", build11: "athletic", top11: "khaki" },
+      mrema: { hair11: "wrap", build11: "heavy", elder11: true },
+      elia: { hair11: "dreads", build11: "slim", top11: "tee" },
+      tumaini: { hair11: "hijab", build11: "average" },
+    };
     const fig = makeFigure(id === "lema" ? "police" : "civ", {
       female: c.female, top: c.top, bottom: c.bottom, skin: c.skin, hair: c.hair,
-      kanga: c.kanga, cap: c.cap,
+      kanga: c.kanga, cap: c.cap, id11: id,
+      seed11: [...id].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7),
       sc: id === "tembo" ? 1.14 : id === "kifaru" ? 1.08 : id === "mama" ? 0.97 : 1.02,
       shades: id === "kifaru" || id === "salu", chain: id === "kifaru" || id === "salu" || id === "raha",
+      ...(LOOK11[id] ?? {}),
     });
     const plate = namePlate(c.name, c.color);
     fig.group.add(plate);
@@ -6338,6 +6783,35 @@ export function createGame(
       cyl(0.038, 0.05, 0, 0.13, 0.22, steel);
       box(0.012, 0.07, 0.012, 0.05, -0.12, 0.5, steel, 0.3);
       box(0.012, 0.07, 0.012, -0.05, -0.12, 0.5, steel, -0.3);
+    } else if (id === "revolver") {
+      cyl(0.017, 0.3, 0, 0.035, 0.16, steel);
+      const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.06, 12), steel);
+      drum.rotation.x = Math.PI / 2; drum.position.set(0, 0, 0.0); g.add(drum);
+      box(0.04, 0.06, 0.1, 0, 0.01, -0.05, steel);
+      box(0.04, 0.15, 0.07, 0, -0.1, -0.08, wood, 0.35);
+      box(0.01, 0.04, 0.01, 0, 0.08, 0.3);
+      box(0.012, 0.05, 0.03, 0, 0.07, -0.1, steel, -0.4);
+    } else if (id === "carbine") {
+      box(0.05, 0.09, 0.44, 0, 0, 0.1, new THREE.MeshStandardMaterial({ color: 0x4a4234, roughness: 0.6, metalness: 0.3 }));
+      cyl(0.015, 0.3, 0, 0.02, 0.46);
+      cyl(0.03, 0.14, 0, 0.02, 0.6, dark);            // suppressor
+      box(0.06, 0.06, 0.22, 0, -0.01, 0.36, dark);
+      box(0.036, 0.18, 0.06, 0, -0.13, 0.08, dark, -0.15);
+      box(0.04, 0.12, 0.06, 0, -0.09, -0.06, dark, 0.2);
+      box(0.04, 0.09, 0.2, 0, 0.0, -0.22, dark);
+      box(0.045, 0.07, 0.09, 0, 0.1, 0.1, dark);      // red dot
+      const dot = new THREE.Mesh(new THREE.CircleGeometry(0.012, 8), new THREE.MeshBasicMaterial({ color: 0xff2a14 }));
+      dot.position.set(0, 0.11, 0.05); dot.rotation.y = Math.PI; g.add(dot);
+    } else if (id === "lmg") {
+      box(0.07, 0.12, 0.58, 0, 0, 0.1);
+      cyl(0.02, 0.46, 0, 0.03, 0.6);
+      cyl(0.035, 0.16, 0, 0.03, 0.52, dark);
+      box(0.1, 0.16, 0.14, 0, -0.13, 0.12, new THREE.MeshStandardMaterial({ color: 0x3d4a32, roughness: 0.8 })); // belt box
+      box(0.04, 0.13, 0.06, 0, -0.1, -0.1, dark, 0.2);
+      box(0.05, 0.12, 0.28, 0, -0.02, -0.3, dark);
+      box(0.02, 0.08, 0.16, 0, 0.12, 0.05);           // carry handle
+      box(0.012, 0.14, 0.012, 0.07, -0.12, 0.62, steel, 0.25);
+      box(0.012, 0.14, 0.012, -0.07, -0.12, 0.62, steel, -0.25);
     } else if (id === "grenade") {
       const body = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10),
         new THREE.MeshStandardMaterial({ color: 0x2e4028, roughness: 0.55, metalness: 0.4 }));
@@ -6428,6 +6902,7 @@ export function createGame(
   let flashI = 0;
   const muzzleLight = new THREE.PointLight(0xffc06a, 0, 16, 1.6);
   scene.add(muzzleLight);
+  tierLights11.push({ l: muzzleLight, min: 2 });
   function muzzleFlash(x: number, y: number, z: number, big = 1) {
     const f = flashes[flashI++ % flashes.length] as (typeof flashes)[number];
     f.sp.position.set(x, y, z);
@@ -6596,7 +7071,7 @@ export function createGame(
     if (a.mag <= 0) { audio.dryFire(); fireCd = 0.3; reload(); if (a.reserve <= 0) onToast("Risisi zimekwisha — Salu's back room has more"); return; }
     a.mag--; s4.shots++;
     fireCd = w.rate;
-    recoil = w.id === "sniper" ? 1.25 : w.id === "shotgun" ? 1 : w.id === "rifle" ? 0.55 : 0.35;
+    recoil = ({ sniper: 1.25, shotgun: 1, revolver: 0.9, lmg: 0.7, rifle: 0.55, carbine: 0.4, pistol: 0.35, smg: 0.22 } as Record<string, number>)[w.id] ?? 0.35;
     if (w.id === "sniper") { audio.sniperCrack(); s5.snipes++; } else audio.gunshot(w.id);
     setTimeout(() => audio.shell(), 180);
     const lock = lockTarget;
@@ -6604,7 +7079,7 @@ export function createGame(
     state.heading = baseAng;
     const mx = state.x + Math.sin(baseAng) * 0.85, mz = state.z + Math.cos(baseAng) * 0.85;
     const my = (crouchOn ? 1.05 : 1.5) + state.y;
-    muzzleFlash(mx, my, mz, w.id === "shotgun" ? 1.6 : 1);
+    muzzleFlash(mx, my, mz, w.id === "carbine" ? 0.35 : w.id === "shotgun" ? 1.6 : w.id === "revolver" || w.id === "lmg" ? 1.35 : w.id === "sniper" ? 1.2 : 1);
     state.shake = Math.max(state.shake, w.id === "shotgun" ? 0.4 : 0.13);
     let hitKind = "";
     for (let p = 0; p < w.pellets; p++) {
@@ -6673,7 +7148,8 @@ export function createGame(
       f.hp -= dmg; f.flinch = 0.35;
       f.x += Math.sin(ang) * 0.35; f.z += Math.cos(ang) * 0.35;
       if (f.hp <= 0 && f.state !== "down") {
-        f.state = "down"; f.t = 14; s4.downs++;
+        f.state = "down"; f.t = 46; s4.downs++;
+        f.fig.group.userData.deadSeed11 = Math.random() * 100;
         f.bar.visible = false;
         onFighterDown(f);
       } else if (f.state === "advance") { f.state = "cover"; f.t = RI(1.5, 3); }
@@ -6684,9 +7160,11 @@ export function createGame(
     n.x += Math.sin(ang) * 0.6; n.z += Math.cos(ang) * 0.6;
     const c = collideCircle(n.x, n.z, 0.42); n.x = c.x; n.z = c.z;
     if (n.hp <= 0) {
-      n.state = "down"; n.downT = RI(14, 22); n.witnessMark.visible = false;
-      say(n, "…", 2);
+      // gunfire is not a timeout. They fall where they stand.
+      knockPerson11(n, Math.sin(ang) * 2.4, Math.cos(ang) * 2.4, 0.6,
+        n.role === "child" ? "serious" : "dead", "risasi");
     } else {
+      if (n.hp < 45) { n.fig.group.userData.limp11 = 0.8; pr11(n).limp = 0.8; }
       n.state = n.kind === "officer" ? "officer" : "flee";
       n.timer = 5;
       n.tx = clamp(n.x + RI(-30, 30), -165, 130); n.tz = clamp(n.z + RI(-30, 30), -165, 165);
@@ -6759,6 +7237,7 @@ export function createGame(
       if (f.state === "down") {
         f.t -= dt;
         f.fig.group.rotation.x = lerp(f.fig.group.rotation.x, -Math.PI / 2 + 0.08, 1 - Math.exp(-8 * dt));
+        ragdollPose11(f.fig, (f.fig.group.userData.deadSeed11 as number | undefined) ?? f.seed, 1 - Math.exp(-5 * dt), true, elapsed);
         f.fig.group.position.set(f.x, 0.22, f.z);
         if (f.t <= 0) { f.active = false; f.fig.group.visible = false; f.fig.group.rotation.x = 0; }
         continue;
@@ -6855,7 +7334,7 @@ export function createGame(
   function speakAs(id: string, en: string, sw: string, showSub = true) {
     const c = CAST[id];
     if (showSub && settings.subtitles !== "off") {
-      subtitle = { text: settings.subtitles === "en" ? en : sw, who: c?.name ?? id, t: 3.6 };
+      subtitle = { text: settings.subtitles === "en" ? en : sw, who: c?.name ?? id, t: clamp(1.6 + en.length / 17, 2.6, 6) };
     }
     if (!settings.voices || !settings.sound) return;
     try {
@@ -7007,7 +7486,7 @@ export function createGame(
       stopVoices();
       return;
     }
-    cutscene.dur = l.dur ?? clamp(1.5 + l.en.length / 15.5, 2.4, 7);
+    cutscene.dur = l.dur ?? clamp(1.7 + l.en.length / 14.5, 2.6, 7.5);
     speakAs(l.who, l.en, l.sw, false);
     if (l.act === "kiss") audio.kissSnd();
     if (l.act === "hug") audio.loveChime();
@@ -7055,6 +7534,8 @@ export function createGame(
     stopVoices();
     subtitle = { text: "", who: "", t: 0 };
     playerFig.phone.visible = false;
+    setMood11(playerFig, "baraka", "rest");
+    for (const id of cast) { const a = actors.get(id); if (a) setMood11(a.fig, id, "rest"); }
     for (const id of cast) {
       const a = actors.get(id); if (!a) continue;
       a.plate.visible = true;
@@ -7088,6 +7569,28 @@ export function createGame(
       }
     }
     endScene();
+  }
+  function setMood11(fig: Figure, id: string, mood: Mood11) {
+    const face = (id === "baraka" ? face11 : fig.group.userData.face11 as THREE.Mesh | undefined);
+    if (!face || !id) return;
+    const key = `${id}:${mood}`;
+    if (face.userData.mood11 === key) return;
+    face.userData.mood11 = key;
+    const beard: BeardStyle | undefined = id === "baraka"
+      ? (s9.beard === "full" ? "full" : s9.beard === "goatee" ? "goatee" : "none") : undefined;
+    const tx = castFaceTex(id, beard, mood);
+    if (tx) { const m = face.material as THREE.MeshStandardMaterial; m.map = tx; m.needsUpdate = true; }
+  }
+  function moodOf11(l: Line4 | null, speaker: boolean): Mood11 {
+    if (!l) return "rest";
+    const pose = l.pose ?? "";
+    if (pose === "angry" || l.act === "shove") return speaker ? "angry" : "stern";
+    if (pose === "sad") return "sad";
+    if (pose === "laugh" || pose === "celebrate" || pose === "dance") return "grin";
+    if (l.act === "kiss" || l.act === "hug" || l.act === "hands") return "smile";
+    if (/!/.test(l.en) && speaker) return /haha|yes|beautiful|perfect|love/i.test(l.en) ? "grin" : "stern";
+    if (/sorry|died|gone|afraid|please/i.test(l.en)) return "sad";
+    return speaker ? "rest" : "smile";
   }
   function updateCutscene(dt: number) {
     if (!cutscene) return;
@@ -7148,6 +7651,23 @@ export function createGame(
       else if (isSpeaker) pose = (l?.pose as Pose) ?? "talk";
       const blend = moving || act === "walk" ? 0.75 : 0;
       animateFig(p.fig, a?.phase ?? elapsed * 6, blend, pose, elapsed + (a?.phase ?? 0), false);
+      // faces act, speakers speak with their whole upper body, and
+      // listeners react instead of standing like furniture
+      setMood11(p.fig, p.id, moodOf11(l, isSpeaker));
+      if (isSpeaker && !moving && act !== "kiss") {
+        const energy = clamp((l?.en.length ?? 40) / 90, 0.4, 1.2) * (/!/.test(l?.en ?? "") ? 1.35 : 1);
+        p.fig.headG.rotation.x += Math.sin(elapsed * 8.6) * 0.045 * energy + Math.sin(elapsed * 2.3) * 0.05;
+        p.fig.headG.rotation.z += Math.sin(elapsed * 3.1) * 0.05 * energy;
+        p.fig.torso.rotation.x += Math.sin(elapsed * 4.3) * 0.03 * energy;
+        if (pose === "talk") {
+          p.fig.arms[1]!.sh.rotation.x += Math.sin(elapsed * 5.2) * 0.16 * energy;
+          p.fig.arms[1]!.el.rotation.x += Math.cos(elapsed * 6.1) * 0.2 * energy;
+        }
+      } else if (!moving && act !== "kiss" && act !== "hug") {
+        const nod = Math.max(0, Math.sin(elapsed * 0.9 + p.x * 3.1)) ** 6;
+        p.fig.headG.rotation.x += nod * Math.abs(Math.sin(elapsed * 6.5)) * 0.12;
+        p.fig.torso.rotation.x += 0.03;
+      }
       if (p.id === "baraka") playerFig.phone.visible = act === "phone" && isSpeaker;
     }
     if (cutscene && !cutscene.choice && cutscene.t >= cutscene.dur) advanceLine();
@@ -7160,7 +7680,8 @@ export function createGame(
     const speaker = people.find((p) => p.id === l?.who) ?? people[0] as (typeof people)[number];
     const other = people.find((p) => p.id !== speaker.id) ?? speaker;
     const shot = l?.shot ?? (cutscene.idx % 3 === 0 ? "two" : cutscene.idx % 3 === 1 ? "ots" : "close");
-    const k = clamp(cutscene.shotT / Math.max(1, cutscene.dur), 0, 1);
+    const kRaw = clamp(cutscene.shotT / Math.max(1, cutscene.dur), 0, 1);
+    const k = kRaw * kRaw * (3 - 2 * kRaw);   // moves ease in and out like a real dolly
     const mid = { x: (speaker.x + other.x) / 2, z: (speaker.z + other.z) / 2 };
     const faceA = Math.atan2(speaker.x - other.x, speaker.z - other.z);
     let px = 0, py = 1.7, pz = 0, lx = speaker.x, ly = 1.55, lz = speaker.z, fov = 46;
@@ -7210,8 +7731,9 @@ export function createGame(
       camera.position.lerp(target, 1 - Math.exp(-3.4 * dt));
       cutscene.lookFrom.lerp(look, 1 - Math.exp(-5 * dt));
     }
-    camera.position.x += Math.sin(elapsed * 1.7) * 0.012;
-    camera.position.y += Math.sin(elapsed * 2.3) * 0.009;
+    const hand = shot === "close" ? 0.35 : shot === "wide" || shot === "dolly" ? 0.5 : 1;
+    camera.position.x += (Math.sin(elapsed * 1.7) * 0.014 + Math.sin(elapsed * 0.63) * 0.02) * hand;
+    camera.position.y += (Math.sin(elapsed * 2.3) * 0.01 + Math.cos(elapsed * 0.81) * 0.012) * hand;
     camera.lookAt(cutscene.lookFrom);
     if (Math.abs(camera.fov - fov) > 0.2) { camera.fov = lerp(camera.fov, fov, 1 - Math.exp(-6 * dt)); camera.updateProjectionMatrix(); }
     camPos.copy(camera.position);
@@ -7359,6 +7881,27 @@ export function createGame(
     }
   }
   const clearObjective = () => { objective = null; gpsRoute = []; beacon.visible = false; };
+  // 1.1: your own waypoint, tapped anywhere on the map. It routes over
+  // the same real road network as missions but never fights them for
+  // the beacon — both lines can live on the minimap at once.
+  let waypoint11: { x: number; z: number; name: string } | null = null;
+  let wpRoute11: { x: number; z: number }[] = [];
+  function refreshWaypoint11() {
+    if (!waypoint11) { wpRoute11 = []; return; }
+    const keep = gpsRoute;
+    computeGps(waypoint11.x, waypoint11.z);
+    wpRoute11 = gpsRoute; gpsRoute = keep;
+  }
+  function setWaypoint11(x: number, z: number) {
+    // snap to a named place if you tapped near one
+    let name = placeName(x, z), best = 26;
+    for (const r of buildingRecs) { const d = Math.hypot(r.x - x, r.z - z); if (d < best) { best = d; name = r.name; x = r.doorX; z = r.doorZ; } }
+    for (const m of markersNow) { const d = Math.hypot(m.x - x, m.z - z); if (d < best) { best = d; name = m.label; x = m.x; z = m.z; } }
+    waypoint11 = { x, z, name };
+    refreshWaypoint11();
+    onToast(`📍 ${name} — ${Math.round(Math.hypot(x - state.x, z - state.z))} m · fuata mstari wa bluu`);
+    return { name, dist: Math.round(Math.hypot(x - state.x, z - state.z)) };
+  }
 
   function worldMarkers(): Marker4[] {
     if (missionState || raceState || dateState || jobState || robState || cutscene || warState || heistState) return [];
@@ -7404,7 +7947,7 @@ export function createGame(
         (p.ring.material as THREE.MeshBasicMaterial).color.set(m.color);
         (p.beam.material as THREE.MeshBasicMaterial).color.set(m.color);
       }
-      p.group.visible = true;
+      p.group.visible = Math.hypot(m.x - state.x, m.z - state.z) < drawDist11() * 1.15;
       p.group.position.set(m.x, 0, m.z);
       p.sp.position.y = 3.4 + Math.sin(elapsed * 2 + i) * 0.22;
       const pulse = 1 + Math.sin(elapsed * 3 + i) * 0.08;
@@ -7428,6 +7971,19 @@ export function createGame(
       c.beginPath();
       gpsRoute.forEach((p, i) => { if (i === 0) c.moveTo(p.x * scale, p.z * scale); else c.lineTo(p.x * scale, p.z * scale); });
       c.stroke();
+    }
+    if (wpRoute11.length > 1 && waypoint11) {
+      c.strokeStyle = "rgba(6,40,70,0.9)"; c.lineWidth = Math.max(4, S * 0.022); c.lineJoin = "round"; c.lineCap = "round";
+      c.beginPath(); wpRoute11.forEach((p, i) => i === 0 ? c.moveTo(p.x * scale, p.z * scale) : c.lineTo(p.x * scale, p.z * scale)); c.stroke();
+      c.strokeStyle = "#38b6ff"; c.lineWidth = Math.max(2.4, S * 0.013);
+      c.beginPath(); wpRoute11.forEach((p, i) => i === 0 ? c.moveTo(p.x * scale, p.z * scale) : c.lineTo(p.x * scale, p.z * scale)); c.stroke();
+      const r = Math.max(7, S * 0.04);
+      c.fillStyle = "#38b6ff"; c.strokeStyle = "#fff"; c.lineWidth = 2;
+      c.beginPath(); c.arc(waypoint11.x * scale, waypoint11.z * scale - r * 0.6, r * 0.72, 0, 7); c.fill(); c.stroke();
+      c.beginPath(); c.moveTo(waypoint11.x * scale - r * 0.45, waypoint11.z * scale - r * 0.2);
+      c.lineTo(waypoint11.x * scale + r * 0.45, waypoint11.z * scale - r * 0.2);
+      c.lineTo(waypoint11.x * scale, waypoint11.z * scale + r * 0.7); c.closePath(); c.fill();
+      c.fillStyle = "#fff"; c.beginPath(); c.arc(waypoint11.x * scale, waypoint11.z * scale - r * 0.6, r * 0.3, 0, 7); c.fill();
     }
     for (const f of liveFighters()) {
       c.fillStyle = f.boss ? "#ff2a14" : "#ff5040";
@@ -8813,7 +9369,15 @@ export function createGame(
       }
     }
     gpsT -= dt;
-    if (gpsT <= 0 && objective && !raceState) { gpsT = 2.5; computeGps(objective.x, objective.z); }
+    if (gpsT <= 0) {
+      gpsT = 2.5;
+      if (objective && !raceState) computeGps(objective.x, objective.z);
+      if (waypoint11) {
+        if (Math.hypot(waypoint11.x - state.x, waypoint11.z - state.z) < 9) {
+          onToast(`📍 Umefika — ${waypoint11.name}`); waypoint11 = null; wpRoute11 = [];
+        } else refreshWaypoint11();
+      }
+    }
     actionT -= dt;
     if (actionT <= 0) { actionT = 0.18; updateMarkers(); nearAction = findAction(); }
   }
@@ -8958,6 +9522,7 @@ export function createGame(
     combat.animT = 0.44; combat.step = 0;
   }
   function explode(x: number, z: number) {
+    explosion11(x, z, 0.85, false);   // fireball, shockwave, burning cars, chains
     audio.explosion(clamp(1.2 - Math.hypot(x - state.x, z - state.z) / 60, 0.3, 1));
     muzzleFlash(x, 1.1, z, 7);
     muzzleFlash(x + RI(-1, 1), 1.8, z + RI(-1, 1), 5);
@@ -9677,7 +10242,7 @@ export function createGame(
       giveWeapon(id, w.kind === "melee" ? 0 : w.kind === "thrown" ? 8 : w.mag * 5);
       speakAs("komba", "Cash counted, no names spoken. Do not waste it on pride.",
         "Pesa imehesabiwa, hakuna majina. Usiipoteze kwa kiburi.");
-      return { ok: true, msg: `${w.icon} ${w.name} — ${w.id === "sniper" ? "shika AIM kwa darubini" : w.kind === "melee" ? "PIGA sasa ina chuma" : "FIRE inarusha"}` };
+      return { ok: true, msg: `${w.icon} ${w.name} — ${w.id === "sniper" ? "gusa LENGA kwa darubini — inabaki wazi" : w.kind === "melee" ? "PIGA sasa ina chuma" : "FIRE inarusha"}` };
     }
     const item = DEALER_ITEMS.find((q) => q.id === id);
     if (!item) return { ok: false, msg: "—" };
@@ -14394,7 +14959,7 @@ export function createGame(
   let animalNote8 = "";
   function updateAnimals8(dt: number, night: number) {
     const near = Math.hypot(state.x + 800, state.z - 320) < 380;
-    for (const a of animals8) a.group.visible = near;
+    for (const a of animals8) a.group.visible = near && Math.hypot(a.x - state.x, a.z - state.z) < drawDist11() * 1.1;
     if (!near) { animalNote8 = ""; return; }
     const vehSpeed = state.vehicle ? Math.hypot(state.vehicle.vx, state.vehicle.vz) : 0;
     animalNote8 = "";
@@ -14762,7 +15327,7 @@ export function createGame(
     cullT8 -= dt;
     if (cullT8 <= 0) {
       cullT8 = 0.35;
-      const R = qual10().cull;
+      const R = drawDist11() * (state.y > 30 ? 1.7 : 1);
       for (const g of regionGroups8)
         g.group.visible = Math.hypot(state.x - g.x, state.z - g.z) < g.r + R;
       // clouds follow the player across the country
@@ -16095,35 +16660,11 @@ export function createGame(
   const hairGroups9: Record<string, THREE.Group> = {};
   const beardGroups9: Record<string, THREE.Group> = {};
   {
-    const fade = new THREE.Group();
-    const fadeTop = new THREE.Mesh(new THREE.SphereGeometry(0.162, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.42), hairMat);
-    fadeTop.scale.set(0.94, 1.12, 1); fadeTop.position.set(0, 0.24, -0.01); fade.add(fadeTop);
-    const line = new THREE.Mesh(new THREE.TorusGeometry(0.152, 0.008, 6, 24), mat9(0xf4f0e4, 0.8));
-    line.rotation.x = Math.PI / 2 - 0.35; line.position.set(0, 0.3, 0.01); fade.add(line);
-    hairGroups9.fade = fade;
-    const afro = new THREE.Group();
-    for (let i = 0; i < 7; i++) {
-      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.15 - (i % 3) * 0.02, 10, 8), hairMat);
-      puff.position.set(Math.sin(i * 2.4) * 0.09, 0.34 + (i % 2) * 0.07, Math.cos(i * 2.4) * 0.09 - 0.02);
-      puff.castShadow = true; afro.add(puff);
+    for (const [id, style] of [["fade", "fade"], ["afro", "afro"], ["dreads", "dreads"]] as const) {
+      const g3 = hairGroup(style, 0x1a140e, 99) as THREE.Group;
+      g3.traverse((m) => { if (m instanceof THREE.Mesh) m.material = hairMat; });
+      hairGroups9[id] = g3;
     }
-    hairGroups9.afro = afro;
-    const dreads = new THREE.Group();
-    const cap2 = new THREE.Mesh(new THREE.SphereGeometry(0.168, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat);
-    cap2.position.set(0, 0.23, -0.01); dreads.add(cap2);
-    for (let i = 0; i < 16; i++) {
-      const a = i / 16 * Math.PI * 2;
-      if (Math.cos(a) > 0.72) continue;                 // keep the face clear
-      const lock = new THREE.Mesh(new THREE.CapsuleGeometry(0.026, 0.3 + (i % 4) * 0.06, 4, 7), hairMat);
-      lock.position.set(Math.sin(a) * 0.155, 0.1, Math.cos(a) * 0.155 - 0.01);
-      lock.rotation.set(Math.cos(a) * 0.22, 0, -Math.sin(a) * 0.22);
-      lock.castShadow = true; dreads.add(lock);
-      if (i % 5 === 0) {
-        const bead = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), mat9(0xe8c25e, 0.3));
-        bead.position.set(Math.sin(a) * 0.17, -0.06, Math.cos(a) * 0.17 - 0.01); dreads.add(bead);
-      }
-    }
-    hairGroups9.dreads = dreads;
     const mohawk = new THREE.Group();
     for (let i = 0; i < 7; i++) {
       const spike = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.2 - Math.abs(i - 3) * 0.03, 0.09), hairMat);
@@ -16218,8 +16759,14 @@ export function createGame(
     const covered = capG.visible || kofiaG.visible;
     hair.visible = !covered && s9.hair === "short";
     for (const [id, g2] of Object.entries(hairGroups9)) g2.visible = !covered && s9.hair === id;
-    beard.visible = s9.beard === "full";
-    if (beardGroups9.goatee) beardGroups9.goatee.visible = s9.beard === "goatee";
+    beard.visible = false;
+    if (beardGroups9.goatee) beardGroups9.goatee.visible = false;
+    { // the beard lives in the painting, so it sits on the jaw properly
+      const bs: BeardStyle = s9.beard === "full" ? "full" : s9.beard === "goatee" ? "goatee" : "none";
+      const fm = face11.material as THREE.MeshStandardMaterial;
+      const tx = castFaceTex("baraka", bs);
+      if (tx && fm.map !== tx) { fm.map = tx; fm.needsUpdate = true; }
+    }
     hairMat.color.set(DYE9.find((d) => d.id === s9.dye)?.color ?? 0x14100c);
     for (const [spot, m] of Object.entries(tattooMeshes9)) {
       const id = s9.tattoos[spot];
@@ -16740,7 +17287,14 @@ export function createGame(
    *  to exactly 100 — Stage 9's version could quietly reach 101.5 with
    *  three pets and then clamp, which is precisely the kind of lie Lupin
    *  told this game not to tell. */
+  let compCache11: { at: number; v: { total: number; cats: CompletionCat10[] } } | null = null;
   function completion10(): { total: number; cats: CompletionCat10[] } {
+    if (compCache11 && elapsed - compCache11.at < 1.2) return compCache11.v;
+    const v = completionNow11();
+    compCache11 = { at: elapsed, v };
+    return v;
+  }
+  function completionNow11(): { total: number; cats: CompletionCat10[] } {
     const racesWon = RACES.filter((r) => (s4.races[r.id]?.wins ?? 0) > 0).length
       + BOAT_RACES7.filter((r) => (s7.races7[r.id]?.wins ?? 0) > 0).length;
     const rankTotal = CAREERS9.reduce((a, c) => a + rankOf9(c.id), 0);
@@ -16923,6 +17477,1488 @@ export function createGame(
   }
 
   // quiet debug handle for playtesting pursuits/weather without grinding
+
+  // =====================================================================
+  // 1.1 UHALISIA — the city obeys physics, and actions have consequences
+  // Cars crumple where they hit, burn, explode and set their neighbours
+  // off; people knocked down get up limping, or they don't get up, and
+  // then the ambulance comes. Everything here is pooled, instanced or
+  // lazy, because Low has to stay playable on an Infinix.
+  // =====================================================================
+  const qMul11 = () => qual10().particles * (0.6 + 0.4 * perf11.cullMul);
+  const firePool11 = new ParticlePool(2600, true);
+  const smokePool11 = new ParticlePool(2200, false);
+  scene.add(smokePool11.points, firePool11.points);
+  const fireLights11: THREE.PointLight[] = [];
+  for (let i = 0; i < 3; i++) {
+    const l = new THREE.PointLight(0xff7a26, 0, 26, 1.8);
+    l.position.y = -50; scene.add(l); fireLights11.push(l); if (i) tierLights11.push({ l, min: i });
+  }
+  const shock11: { m: THREE.Mesh; t: number; power: number }[] = [];
+  for (let i = 0; i < 4; i++) {
+    const m = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 40),
+      new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2; m.position.y = -50; m.renderOrder = 20;
+    scene.add(m); shock11.push({ m, t: 9, power: 1 });
+  }
+  let shockIdx11 = 0;
+  const charMat11 = new THREE.MeshStandardMaterial({ color: 0x1b1713, roughness: 0.96, metalness: 0.15 });
+  const glassBroken11 = new THREE.MeshStandardMaterial({ color: 0x2a2e30, roughness: 0.4, metalness: 0.3 });
+  let playerDownT11 = 0, playerDownDir11 = 0, burnToastT11 = 0, skidT11 = 0, dustAcc11 = 0;
+  let realismFrame11 = 0;
+  const stats11 = { explosions: 0, deaths: 0, ambulance: 0, fireTruck: 0, dents: 0, jumps: 0, rollovers: 0, propsHit: 0 };
+
+  function vr11(v: Vehicle): VehR11 {
+    if (!v.r11) v.r11 = {
+      fire: 0, fireT: 0, heat: 0, wreck: false, explodeT: -1, y: 0, vy: 0,
+      pitch: 0, pitchV: 0, roll: 0, rollV: 0, upsideDown: false, airT: 0,
+      charred: false, emitAcc: 0, rampT: 0, spinV: 0, glassGone: false,
+    };
+    return v.r11;
+  }
+  function pr11(n: Npc): PersonR11 {
+    if (!n.r11) n.r11 = {
+      dead: false, serious: false, limp: 0, vy: 0, y: 0, spinV: 0, rollV: 0,
+      fallDir: 1, seed: Math.random() * 100, response: false, deadT: 0, twitch: 0,
+    };
+    return n.r11;
+  }
+  function resetPerson11(n: Npc) {
+    n.r11 = undefined;
+    n.fig.group.userData.limp11 = 0;
+    n.fig.group.rotation.set(0, n.heading, 0);
+    n.fig.group.position.y = 0;
+    n.hp = Math.max(n.hp, 100);
+  }
+  const rnd11 = (a: number, b: number) => a + Math.random() * (b - a);
+  function sparks11(x: number, y: number, z: number, n: number, speed = 7, dirX = 0, dirZ = 0) {
+    const count = Math.round(n * qMul11());
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2, sp = speed * (0.3 + Math.random());
+      firePool11.emit({
+        x, y, z, vx: Math.sin(a) * sp + dirX * 3, vy: rnd11(1, 6), vz: Math.cos(a) * sp + dirZ * 3,
+        life: rnd11(0.3, 0.9), size: rnd11(0.03, 0.08), grav: -16, floor: 0.04,
+        r: 1, g: 0.82, b: 0.35, r2: 0.85, g2: 0.25, b2: 0.04, a: 1,
+      });
+    }
+  }
+  function debris11(x: number, y: number, z: number, n: number, speed = 8, dark = true) {
+    const count = Math.round(n * qMul11());
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2, sp = speed * (0.25 + Math.random() * 0.9);
+      smokePool11.emit({
+        x, y, z, vx: Math.sin(a) * sp, vy: rnd11(2, 9), vz: Math.cos(a) * sp,
+        life: rnd11(0.8, 2.2), size: rnd11(0.06, 0.2), grav: -17, floor: 0.05, drag: 0.4,
+        r: dark ? 0.12 : 0.55, g: dark ? 0.1 : 0.42, b: dark ? 0.09 : 0.28, a: 0.95,
+      });
+    }
+  }
+  function splash11(x: number, y: number, z: number, power = 1) {
+    const count = Math.round(46 * power * qMul11());
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2, sp = rnd11(0.4, 3.2) * power;
+      smokePool11.emit({
+        x: x + Math.sin(a) * 0.3, y, z: z + Math.cos(a) * 0.3,
+        vx: Math.sin(a) * sp, vy: rnd11(1.5, 5.5) * power, vz: Math.cos(a) * sp,
+        life: rnd11(0.5, 1.1), size: rnd11(0.08, 0.24), grav: -13, drag: 0.6,
+        r: 0.72, g: 0.86, b: 0.95, a: 0.75,
+      });
+    }
+  }
+  function emitFlame11(x: number, y: number, z: number, scale: number, windX = 0, windZ = 0) {
+    // three layers: a bright core, orange tongues, and the smoke above
+    const r = Math.random();
+    if (r < 0.42) firePool11.emit({
+      x: x + rnd11(-0.5, 0.5) * scale, y: y + rnd11(0, 0.4), z: z + rnd11(-0.5, 0.5) * scale,
+      vx: windX + rnd11(-0.4, 0.4), vy: rnd11(2.2, 4.6) * scale, vz: windZ + rnd11(-0.4, 0.4),
+      life: rnd11(0.35, 0.7), size: rnd11(0.5, 1.0) * scale, grow: -0.6, sway: 1.4, drag: 0.8,
+      r: 1, g: 0.86, b: 0.42, r2: 1, g2: 0.38, b2: 0.05, a: 0.9,
+    });
+    else if (r < 0.78) firePool11.emit({
+      x: x + rnd11(-0.8, 0.8) * scale, y: y + rnd11(0, 0.7) * scale, z: z + rnd11(-0.8, 0.8) * scale,
+      vx: windX * 1.4 + rnd11(-0.6, 0.6), vy: rnd11(1.8, 3.8) * scale, vz: windZ * 1.4 + rnd11(-0.6, 0.6),
+      life: rnd11(0.5, 1.0), size: rnd11(0.7, 1.4) * scale, grow: 0.4, sway: 2, drag: 0.6,
+      r: 1, g: 0.5, b: 0.1, r2: 0.55, g2: 0.1, b2: 0.02, a: 0.75,
+    });
+    else smokePool11.emit({
+      x: x + rnd11(-0.6, 0.6) * scale, y: y + 1.2 * scale, z: z + rnd11(-0.6, 0.6) * scale,
+      vx: windX * 2 + rnd11(-0.3, 0.3), vy: rnd11(1.6, 3), vz: windZ * 2 + rnd11(-0.3, 0.3),
+      life: rnd11(1.6, 3.2), size: rnd11(0.7, 1.2) * scale, grow: 1.3, sway: 1.8, drag: 0.25,
+      r: 0.13, g: 0.12, b: 0.12, r2: 0.32, g2: 0.32, b2: 0.34, a: 0.3,
+    });
+  }
+
+  // ---- crumpled metal ---------------------------------------------------
+  function dentVehicle11(v: Vehicle, wx: number, wz: number, nx: number, nz: number, impact: number) {
+    const st = vr11(v);
+    const body = (v.group.userData.body11 as THREE.Mesh | undefined)
+      ?? (v.group.getObjectByName("body11") as THREE.Mesh | undefined);
+    v.group.userData.body11 = body;
+    sparks11(wx, 0.7, wz, Math.min(34, impact * 2.4), 4 + impact * 0.35, nx, nz);
+    if (impact > 9) debris11(wx, 0.6, wz, 8, 5);
+    if (impact > 11 && !st.glassGone) {
+      st.glassGone = true;
+      audio.glassBreak(clamp(impact / 18, 0.3, 1));
+      const cabin = v.group.getObjectByName("cabin6") as THREE.Mesh | undefined;
+      if (cabin) { cabin.userData.origMat11 = cabin.material; cabin.material = glassBroken11; }
+      // glass on the tarmac
+      for (let i = 0; i < Math.round(22 * qMul11()); i++) {
+        const a = Math.random() * Math.PI * 2;
+        smokePool11.emit({ x: wx, y: 1.1, z: wz, vx: Math.sin(a) * rnd11(1, 5), vy: rnd11(1, 4), vz: Math.cos(a) * rnd11(1, 5),
+          life: rnd11(1.5, 4), size: 0.05, grav: -16, floor: 0.03, r: 0.65, g: 0.78, b: 0.85, a: 0.9 });
+      }
+    } else if (impact > 6) audio.metalGroan(clamp(impact / 16, 0.3, 1));
+    if (!body) return;
+    const geo = body.geometry as THREE.BufferGeometry;
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    if (!st.origPos) st.origPos = new Float32Array(pos.array as Float32Array);
+    const col = geo.attributes.color as THREE.BufferAttribute | undefined;
+    const fx = Math.sin(v.heading), fz = Math.cos(v.heading);
+    const dx = wx - v.group.position.x, dz = wz - v.group.position.z;
+    const fwd = dx * fx + dz * fz;                    // geometry x
+    const lat = -(dx * fz - dz * fx);                 // geometry z is -right
+    const inF = -(nx * fx + nz * fz), inL = (nx * fz - nz * fx);
+    const radius = 0.75 + impact * 0.045;
+    const depth = clamp((impact - 3) * 0.028, 0.04, 0.42);
+    let touched = false;
+    for (let i = 0; i < pos.count; i++) {
+      const px = st.origPos[i * 3] as number, py = st.origPos[i * 3 + 1] as number, pz = st.origPos[i * 3 + 2] as number;
+      if (py < 0.15 || py > 1.35) continue;
+      const d = Math.hypot(px - fwd, pz - lat);
+      if (d > radius) continue;
+      const k = (1 - d / radius);
+      const push = depth * k * k * (3 - 2 * k);
+      // never push a panel further than a real panel goes
+      const cur = Math.hypot((pos.getX(i) - px), (pos.getZ(i) - pz));
+      if (cur > 0.5) continue;
+      pos.setX(i, pos.getX(i) + inF * push);
+      pos.setZ(i, pos.getZ(i) + inL * push);
+      pos.setY(i, pos.getY(i) - push * 0.18 * (py > 0.7 ? 1 : -0.4));
+      if (col) {
+        const dark = clamp(1 - k * clamp(impact / 14, 0.3, 0.85), 0.16, 1);
+        col.setXYZ(i, Math.min(col.getX(i), dark), Math.min(col.getY(i), dark * 0.97), Math.min(col.getZ(i), dark * 0.94));
+      }
+      touched = true;
+    }
+    if (touched) {
+      pos.needsUpdate = true;
+      if (col) col.needsUpdate = true;
+      geo.computeVertexNormals();
+      stats11.dents++;
+    }
+    // a hard off-centre hit twists the whole car
+    const off = (dx * fz - dz * fx) / Math.max(1, v.len / 2);
+    st.spinV += clamp(-off * impact * 0.05, -1.4, 1.4);
+    if (impact > 15 && Math.abs(off) > 0.45 && !v.isBike && st.y <= 0.05 && Math.random() < 0.55) {
+      st.rollV += Math.sign(off) * rnd11(1.6, 2.6);   // up on two wheels, maybe over
+      st.vy = Math.max(st.vy, rnd11(1.5, 3));
+    }
+    if (v.damage > 0.82 && impact > 8) igniteVehicle11(v, 0.5);
+  }
+  function restoreVehicle11(v: Vehicle) {
+    const st = vr11(v);
+    st.fire = 0; st.fireT = 0; st.heat = 0; st.wreck = false; st.explodeT = -1;
+    st.y = 0; st.vy = 0; st.roll = 0; st.rollV = 0; st.pitch = 0; st.pitchV = 0;
+    st.upsideDown = false; st.glassGone = false;
+    v.group.position.y = 0; v.group.rotation.x = 0; v.group.rotation.z = 0;
+    if (st.savedMats) { for (const [m, mat] of st.savedMats) m.material = mat; st.savedMats = undefined; }
+    st.charred = false;
+    const cabin = v.group.getObjectByName("cabin6") as THREE.Mesh | undefined;
+    if (cabin?.userData.origMat11) cabin.material = cabin.userData.origMat11 as THREE.Material;
+    const body = v.group.getObjectByName("body11") as THREE.Mesh | undefined;
+    if (body && st.origPos) {
+      const geo = body.geometry as THREE.BufferGeometry;
+      (geo.attributes.position as THREE.BufferAttribute).array.set(st.origPos);
+      (geo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+      const col = geo.attributes.color as THREE.BufferAttribute | undefined;
+      if (col) { (col.array as Float32Array).fill(1); col.needsUpdate = true; }
+      geo.computeVertexNormals();
+    }
+  }
+  function charVehicle11(v: Vehicle) {
+    const st = vr11(v);
+    if (st.charred) return;
+    st.charred = true;
+    st.savedMats = new Map();
+    v.group.traverse((o) => {
+      if (o instanceof THREE.Mesh) { (st.savedMats as Map<THREE.Mesh, THREE.Material | THREE.Material[]>).set(o, o.material); o.material = charMat11; }
+    });
+  }
+  function igniteVehicle11(v: Vehicle, amt = 0.4) {
+    const st = vr11(v);
+    if (st.wreck) { st.fire = Math.max(st.fire, amt * 0.7); return; }
+    if (st.fire <= 0) {
+      audio.fireWhoomp(clamp(1 - Math.hypot(v.group.position.x - state.x, v.group.position.z - state.z) / 60, 0.1, 1));
+      if (v === state.vehicle) onToast("🔥 GARI LINAWAKA MOTO — toka, toka sasa!");
+      else if (Math.hypot(v.group.position.x - state.x, v.group.position.z - state.z) < 40) notice("🔥 Gari linawaka moto — a car is burning");
+    }
+    st.fire = clamp(Math.max(st.fire, amt), 0, 1);
+    if (st.explodeT < 0) st.explodeT = rnd11(7, 14) - v.damage * 3;
+  }
+
+  // ---- explosions -------------------------------------------------------
+  function explosion11(x: number, z: number, power = 1, hurtPeople = true) {
+    stats11.explosions++;
+    const distP = Math.hypot(x - state.x, z - state.z);
+    audio.explosion(clamp(1.25 - distP / 70, 0.25, 1));
+    audio.fireWhoomp(clamp(1 - distP / 60, 0.1, 1));
+    state.shake = Math.max(state.shake, clamp(1 - distP / 42, 0, 1) * (0.7 + power * 0.4));
+    // fireball: a rolling ball, not a sprite
+    const n = Math.round(150 * power * qMul11());
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, e = rnd11(-0.15, 1.1);
+      const sp = rnd11(2, 13) * power;
+      const core = Math.random() < 0.4;
+      firePool11.emit({
+        x: x + Math.sin(a) * 0.6, y: 0.7 + Math.random() * 1.2, z: z + Math.cos(a) * 0.6,
+        vx: Math.sin(a) * sp * Math.cos(e), vy: Math.sin(e) * sp * 0.9 + 2.5, vz: Math.cos(a) * sp * Math.cos(e),
+        life: rnd11(0.5, 1.5), size: rnd11(0.9, 2.2) * power, grow: 2.2, drag: 2.6, sway: 1,
+        r: 1, g: core ? 0.9 : 0.52, b: core ? 0.55 : 0.1, r2: 0.5, g2: 0.09, b2: 0.02, a: 0.95,
+      });
+    }
+    for (let i = 0; i < Math.round(60 * power * qMul11()); i++) {
+      const a = Math.random() * Math.PI * 2, sp = rnd11(1, 7) * power;
+      smokePool11.emit({
+        x, y: rnd11(0.5, 2.4), z, vx: Math.sin(a) * sp, vy: rnd11(2, 7), vz: Math.cos(a) * sp,
+        life: rnd11(2.5, 6), size: rnd11(1, 2.4) * power, grow: 1.6, drag: 1.2, sway: 0.6,
+        r: 0.1, g: 0.09, b: 0.09, r2: 0.36, g2: 0.35, b2: 0.36, a: 0.7,
+      });
+    }
+    sparks11(x, 1, z, 70 * power, 16);
+    debris11(x, 1, z, 34 * power, 15);
+    const sh = shock11[shockIdx11++ % shock11.length] as (typeof shock11)[number];
+    sh.t = 0; sh.power = power; sh.m.position.set(x, 0.35, z); sh.m.scale.setScalar(1);
+    const light = fireLights11[0] as THREE.PointLight;
+    light.position.set(x, 2.5, z); light.intensity = 900 * power;
+    scareAround(x, z, 46, true);
+    const RADIUS = 10 * power;
+    // vehicles: shoved, crumpled, and the close ones catch
+    for (const v of vehicles) {
+      if (!v.group.visible) continue;
+      const dx = v.group.position.x - x, dz = v.group.position.z - z;
+      const d = Math.hypot(dx, dz);
+      if (d > RADIUS + v.radius) continue;
+      const st = vr11(v);
+      const k = clamp(1 - d / (RADIUS + 3), 0, 1);
+      if (d > 0.6) {
+        const ux = dx / d, uz = dz / d;
+        v.vx += ux * 13 * k * power; v.vz += uz * 13 * k * power;
+        if (v !== state.vehicle) {
+          v.group.position.x += ux * 1.6 * k; v.group.position.z += uz * 1.6 * k;
+          const c = collideCircle(v.group.position.x, v.group.position.z, v.radius * 0.9);
+          v.group.position.x = c.x; v.group.position.z = c.z;
+        }
+        st.vy = Math.max(st.vy, 5.5 * k * power);
+        st.rollV += rnd11(-1, 1) * 2.4 * k; st.pitchV += rnd11(-1, 1) * 1.4 * k;
+        st.spinV += rnd11(-1, 1) * 1.2 * k;
+        dentVehicle11(v, v.group.position.x - ux * v.radius, v.group.position.z - uz * v.radius, -ux, -uz, 8 + 16 * k);
+      }
+      v.damage = clamp(v.damage + 0.75 * k, 0, 1);
+      if (k > 0.28) igniteVehicle11(v, 0.35 + k * 0.6);   // chain reactions live here
+      if (v.ai?.active) { v.ai.dwell = Math.max(v.ai.dwell, 5); v.ai.speed = 0; }
+    }
+    for (const p of props11) {
+      if (p.gone) continue;
+      const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz);
+      if (d > RADIUS + 2 || d < 0.3) continue;
+      const k = clamp(1 - d / (RADIUS + 2), 0, 1);
+      p.vx += dx / d * 17 * k; p.vz += dz / d * 17 * k; p.vy = Math.max(p.vy, 8 * k);
+      p.rotV += rnd11(-6, 6) * k; p.air = true;
+      if (p.kind === "fuel" && k > 0.2 && p.fuse < 0) p.fuse = rnd11(0.4, 2.2);
+      if (p.kind === "crate" && k > 0.55) breakProp11(p);
+    }
+    if (hurtPeople) {
+      for (const n of [...npcs, ...officers]) {
+        if (!n.active || n.state === "down") continue;
+        const d = Math.hypot(n.x - x, n.z - z);
+        if (d > RADIUS + 3) continue;
+        const a = Math.atan2(n.x - x, n.z - z);
+        const k = clamp(1 - d / (RADIUS + 3), 0, 1);
+        if (k > 0.42) knockPerson11(n, Math.sin(a) * 15 * k, Math.cos(a) * 15 * k, 6 * k, k > 0.62 ? "dead" : "serious", "mlipuko");
+        else if (k > 0.18) knockPerson11(n, Math.sin(a) * 8 * k, Math.cos(a) * 8 * k, 3 * k, "hurt", "mlipuko");
+      }
+      for (const f of liveFighters()) {
+        const d = Math.hypot(f.x - x, f.z - z);
+        if (d < RADIUS) applyBulletDamage("fighter", f, 170 * (1 - d / (RADIUS + 2)), Math.atan2(f.x - x, f.z - z));
+      }
+      if (distP < 8 * power && !state.vehicle) {
+        damagePlayer(60 * clamp(1 - distP / (9 * power), 0, 1));
+        if (distP < 6) knockPlayer11(Math.atan2(state.x - x, state.z - z), 2.2);
+      } else if (distP < 9 && state.vehicle) damagePlayer(10);
+    }
+  }
+  function explodeVehicle11(v: Vehicle) {
+    const st = vr11(v);
+    if (st.wreck && st.explodeT < 0) return;
+    const wasPlayer = v === state.vehicle;
+    st.wreck = true; st.explodeT = -1; st.fire = 1; st.fireT = 0;
+    v.damage = 1;
+    st.vy = rnd11(4.5, 7.5); st.rollV += rnd11(-2.2, 2.2); st.pitchV += rnd11(-1.2, 1.2);
+    charVehicle11(v);
+    if (v.ai) { v.ai.active = false; }
+    if (v.police) v.police.mode = "off";
+    explosion11(v.group.position.x, v.group.position.z, v.len > 6 ? 1.35 : 1, true);
+    if (wasPlayer) {
+      damagePlayer(46);
+      onToast("💥 Gari limelipuka! Toka kwenye mabaki!");
+      addHeat(120, "Gari limelipuka — a car exploded");
+    } else if (!missionState && !warState) reportCrime("Gari limelipuka — a car exploded", 150, v.group.position.x, v.group.position.z);
+    dispatchFire11(v.group.position.x, v.group.position.z, v);
+  }
+
+  // ---- people: knocked down, hurt, or gone -----------------------------
+  // Tasteful on purpose: no gore, no blood. A body falls the way bodies
+  // fall, people nearby scream and gather at a distance, somebody calls
+  // the ambulance, and paramedics come and take them away with dignity.
+  function knockPerson11(n: Npc, vx: number, vz: number, vy: number,
+    outcome: "hurt" | "serious" | "dead" | "out", cause: string) {
+    if (n.state === "down" && pr11(n).dead) return;
+    const st = pr11(n);
+    n.state = "down";
+    n.vx = vx; n.vz = vz; st.vy = vy; st.y = Math.max(st.y, 0.05);
+    st.spinV = rnd11(-3.4, 3.4); st.rollV = rnd11(-2, 2);
+    st.fallDir = Math.random() < 0.72 ? 1 : -1;
+    st.seed = Math.random() * 100; st.deadT = 0;
+    n.bubble.visible = false; n.witnessMark.visible = false;
+    n.fig.umbrella.visible = false;
+    if (n.carry) n.carry.visible = false;
+    if (outcome === "dead") {
+      st.dead = true; st.serious = true; n.hp = 0; n.downT = 999;
+      stats11.deaths++;
+      if (!st.response) { st.response = true; dispatchAmbulance11(n); }
+      crowdReact11(n.x, n.z, true);
+      notice(cause === "gari" ? "💔 Amekufa. A person is dead — polisi na ambulansi wanakuja"
+        : "💔 Amekufa. Somebody has died");
+    } else if (outcome === "serious") {
+      st.serious = true; st.limp = 1; n.hp = Math.min(n.hp, 26); n.downT = 999;
+      n.fig.group.userData.limp11 = 1;
+      if (!st.response) { st.response = true; dispatchAmbulance11(n); }
+      crowdReact11(n.x, n.z, false);
+      notice("🚑 Ameumia vibaya — ambulansi imeitwa");
+    } else if (outcome === "out") {
+      st.limp = Math.max(st.limp, 0.55); n.hp = Math.max(n.hp, 30); n.downT = rnd11(7, 12);
+      n.fig.group.userData.limp11 = st.limp;
+    } else {
+      st.limp = clamp(Math.max(st.limp, 0.45 + Math.random() * 0.4), 0, 1);
+      n.hp = Math.min(n.hp, 58); n.downT = rnd11(3.5, 7);
+      n.fig.group.userData.limp11 = st.limp;
+    }
+  }
+  function crowdReact11(x: number, z: number, death: boolean) {
+    let gathered = 0;
+    for (const n of npcs) {
+      if (!n.active || n.state === "down" || n.kind === "officer") continue;
+      const d = Math.hypot(n.x - x, n.z - z);
+      if (d > 34) continue;
+      if (d < 10 && Math.random() < 0.55) { scareNpc(n, x, z, true); continue; }
+      if (gathered < 5 && d > 6) {          // the ring of onlookers, phones out
+        gathered++;
+        const a = Math.atan2(n.x - x, n.z - z) + rnd11(-0.4, 0.4);
+        n.state = "go"; n.tx = x + Math.sin(a) * rnd11(6, 9); n.tz = z + Math.cos(a) * rnd11(6, 9);
+        n.timer = rnd11(6, 14);
+        say(n, death ? RP(["Mungu wangu…", "Amekufa jamani!", "Piga simu ambulansi!", "Innalillah…"])
+          : RP(["Msaada! Msaada!", "Piga simu ambulansi!", "Jamani, amegongwa!"]), 3);
+      } else if (Math.random() < 0.4) say(n, RP(["Jamani!", "Mungu wangu!", "Ona sasa…"]), 2.2);
+    }
+    audio.scream(0.6);
+  }
+  function ragdollPose11(f: Figure, seed: number, k: number, dead: boolean, t: number) {
+    // limbs land where momentum leaves them, then settle. The living
+    // still move a little; the dead are completely still, which is the
+    // whole point and why it lands.
+    const r = mulberryR(Math.floor(seed * 997) + 5);
+    const a = [r(), r(), r(), r(), r(), r(), r(), r()];
+    const breathe = dead ? 0 : Math.sin(t * 1.4) * 0.03;
+    const stir = dead ? 0 : Math.max(0, Math.sin(t * 0.7 + seed)) * 0.12;
+    f.arms.forEach((arm, i) => {
+      const s = i === 0 ? -1 : 1;
+      arm.sh.rotation.x = lerp(arm.sh.rotation.x, (-0.4 + (a[i] as number) * 2.2 - 1.1) + stir * s, k);
+      arm.sh.rotation.z = lerp(arm.sh.rotation.z, s * (0.5 + (a[i + 2] as number) * 0.9), k);
+      arm.el.rotation.x = lerp(arm.el.rotation.x, -(0.2 + (a[i + 4] as number) * 1.3) - stir, k);
+    });
+    f.legs.forEach((leg, i) => {
+      const s = i === 0 ? -1 : 1;
+      leg.hip.rotation.x = lerp(leg.hip.rotation.x, ((a[i + 1] as number) - 0.5) * 0.7, k);
+      leg.hip.rotation.z = lerp(leg.hip.rotation.z, s * (0.12 + (a[i + 3] as number) * 0.35), k);
+      leg.knee.rotation.x = lerp(leg.knee.rotation.x, 0.15 + (a[i + 5] as number) * 0.85 + (dead ? 0 : stir * 0.4), k);
+    });
+    f.torso.rotation.x = lerp(f.torso.rotation.x, ((a[6] as number) - 0.5) * 0.3 + breathe, k);
+    f.torso.rotation.y = lerp(f.torso.rotation.y, ((a[7] as number) - 0.5) * 0.55, k);
+    f.headG.rotation.y = lerp(f.headG.rotation.y, ((a[2] as number) - 0.5) * 1.1, k);
+    f.headG.rotation.x = lerp(f.headG.rotation.x, dead ? 0.22 : -0.1 + breathe, k);
+    f.hips.position.y = lerp(f.hips.position.y, 0.98, k);
+  }
+  function updateDown11(n: Npc, dt: number) {
+    const st = pr11(n);
+    st.deadT += dt;
+    // ballistic first, then friction — a body thrown by a car travels
+    if (st.y > 0.02 || st.vy > 0) {
+      st.vy -= 17 * dt; st.y += st.vy * dt;
+      n.x += n.vx * dt; n.z += n.vz * dt;
+      n.heading += st.spinV * dt;
+      n.fig.group.rotation.x += st.fallDir * dt * 5.2;
+      n.fig.group.rotation.x = clamp(n.fig.group.rotation.x, -Math.PI / 2 - 0.4, Math.PI / 2 + 0.4);
+      if (st.y <= 0) {
+        st.y = 0;
+        if (Math.abs(st.vy) > 3.4) { st.vy = -st.vy * 0.22; audio.bodyThud(0.8); dust11(n.x, n.z, 8); }
+        else { st.vy = 0; audio.bodyThud(0.55); dust11(n.x, n.z, 5); }
+      }
+    } else {
+      n.x += n.vx * dt; n.z += n.vz * dt;
+      n.vx *= Math.exp(-4.2 * dt); n.vz *= Math.exp(-4.2 * dt);
+      const target = st.fallDir > 0 ? -Math.PI / 2 + 0.07 : Math.PI / 2 - 0.07;
+      n.fig.group.rotation.x = lerp(n.fig.group.rotation.x, target, 1 - Math.exp(-7 * dt));
+      ragdollPose11(n.fig, st.seed, 1 - Math.exp(-5 * dt), st.dead, elapsed);
+    }
+    const c = collideCircle(n.x, n.z, 0.45); n.x = c.x; n.z = c.z;
+    n.fig.group.position.set(n.x, 0.2 + st.y, n.z);
+    n.fig.group.rotation.y = n.heading;
+    if (n.bubbleT > 0) { n.bubbleT -= dt; if (n.bubbleT <= 0) n.bubble.visible = false; }
+    if (st.dead || st.serious) {
+      // they stay until the ambulance takes them; if you drive to
+      // Mwanza, the city quietly deals with it without you
+      if (st.deadT > 240 || Math.hypot(n.x - state.x, n.z - state.z) > 420) {
+        n.active = false; n.fig.group.visible = false; resetPerson11(n); n.state = "go";
+      }
+      return;
+    }
+    n.downT -= dt;
+    if (n.downT <= 0) {
+      n.fig.group.rotation.x = 0; n.fig.group.position.y = 0;
+      n.walkSpeed = Math.max(0.65, n.walkSpeed * (1 - st.limp * 0.45));
+      n.hp = Math.max(n.hp, 42); n.witnessMark.visible = false;
+      if (n.carry) n.carry.visible = true;
+      n.state = "flee"; n.timer = 5;
+      n.tx = clamp(n.x + RI(-30, 30), -165, 130); n.tz = clamp(n.z + RI(-30, 30), -165, 165);
+      say(n, RP(["Jamani… mguu wangu", "Mungu wangu, nimenusurika", "Polisi wapi?", "Mbavu zangu…"]), 2.8);
+    }
+  }
+  function dust11(x: number, z: number, n: number) {
+    for (let i = 0; i < Math.round(n * qMul11()); i++) {
+      const a = Math.random() * Math.PI * 2;
+      smokePool11.emit({ x: x + Math.sin(a) * 0.4, y: 0.15, z: z + Math.cos(a) * 0.4,
+        vx: Math.sin(a) * rnd11(0.4, 1.6), vy: rnd11(0.3, 1.1), vz: Math.cos(a) * rnd11(0.4, 1.6),
+        life: rnd11(0.7, 1.8), size: rnd11(0.3, 0.7), grow: 0.7, drag: 1.4,
+        r: 0.66, g: 0.58, b: 0.45, a: 0.4 });
+    }
+  }
+  function knockPlayer11(dir: number, seconds: number) {
+    if (state.vehicle || interior) return;
+    playerDownT11 = Math.max(playerDownT11, seconds);
+    playerDownDir11 = dir; void playerDownDir11; // recorded for the fall direction; nothing reads it yet (export: keeps strict tsc honest)
+    state.speed2d = 0;
+    audio.bodyThud(1);
+  }
+
+  // ---- ambulansi na zimamoto -------------------------------------------
+  interface Emergency11 {
+    kind: "ambulance" | "fire"; v: Vehicle | null; mode: string; t: number; speed: number;
+    x: number; z: number; parkX: number; parkZ: number;
+    patient: Npc | null; burning: Vehicle | null;
+    crew: { fig: Figure; x: number; z: number; heading: number; phase: number }[];
+    queue: { n?: Npc; v?: Vehicle; x: number; z: number }[];
+  }
+  const ambulance11: Emergency11 = { kind: "ambulance", v: null, mode: "off", t: 0, speed: 0, x: 0, z: 0, parkX: 0, parkZ: 0, patient: null, burning: null, crew: [], queue: [] };
+  const fireTruck11: Emergency11 = { kind: "fire", v: null, mode: "off", t: 0, speed: 0, x: 0, z: 0, parkX: 0, parkZ: 0, patient: null, burning: null, crew: [], queue: [] };
+  function nearestRoadPoint11(x: number, z: number): { x: number; z: number } {
+    let best = { x, z }, bd = 1e9;
+    for (const rx of [...V_ROADS, BOULEVARD_X]) {
+      const d = Math.abs(rx - x);
+      if (d < bd) { bd = d; best = { x: rx + 3.2, z: clamp(z, -168, 175) }; }
+    }
+    for (const rz of H_ROADS) {
+      const d = Math.abs(rz - z);
+      if (d < bd) { bd = d; best = { x: clamp(x, -168, 112), z: rz + 3.2 }; }
+    }
+    return Math.abs(x) > 200 || z > 200 || z < -200 ? { x: x + 7, z: z + 5 } : best;
+  }
+  function ensureEmergency11(e: Emergency11) {
+    if (!e.v) {
+      e.v = makeUtility6(e.kind);
+      e.v.group.visible = false;
+      e.v.occupant = true;
+      scene.add(e.v.group);      // deliberately NOT in vehicles: you can't carjack an ambulance mid-call
+    }
+    if (!e.crew.length) {
+      for (let i = 0; i < 2; i++) {
+        const fig = e.kind === "ambulance"
+          ? makeFigure("civ", { female: i === 0, top: 0x0e7c86, bottom: 0x1c2a30, hair11: i === 0 ? "bun" : "crop", top11: "shirt", seed11: 700 + i })
+          : makeFigure("civ", { female: false, top: 0x2e2a24, bottom: 0x23201c, hair11: "crop", top11: "jacket", build11: "athletic", seed11: 800 + i });
+        if (e.kind === "fire") {   // helmet and reflective stripes
+          const helm = new THREE.Mesh(mergeGeos([
+            { geo: new THREE.SphereGeometry(0.175, 14, 9, 0, Math.PI * 2, 0, Math.PI * 0.55), y: 0.24, sx: 0.98, sy: 1, sz: 1.05 },
+            { geo: new THREE.CylinderGeometry(0.21, 0.23, 0.02, 16), y: 0.245, z: -0.02 },
+          ]), new THREE.MeshStandardMaterial({ color: 0xe8b13a, roughness: 0.35, envMapIntensity: 0.7 }));
+          fig.headG.add(helm);
+          const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.245, 0.245, 0.07, 14, 1, true),
+            new THREE.MeshStandardMaterial({ color: 0xf5d76e, emissive: 0xf5d76e, emissiveIntensity: 0.35, side: THREE.DoubleSide }));
+          stripe.position.y = 0.22; stripe.scale.z = 0.8; fig.torso.add(stripe);
+        } else {
+          const cross = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.14),
+            new THREE.MeshStandardMaterial({ map: canvasTex(64, 64, (c) => { c.fillStyle = "#f4f4f0"; c.fillRect(0, 0, 64, 64); c.fillStyle = "#c2202e"; c.fillRect(26, 8, 12, 48); c.fillRect(8, 26, 48, 12); }) }));
+          cross.position.set(-0.1, 0.44, 0.2); fig.torso.add(cross);
+        }
+        fig.group.visible = false;
+        scene.add(fig.group);
+        e.crew.push({ fig, x: 0, z: 0, heading: 0, phase: i * 2.4 });
+      }
+    }
+  }
+  function startEmergency11(e: Emergency11, x: number, z: number) {
+    ensureEmergency11(e);
+    const v = e.v as Vehicle;
+    restoreVehicle11(v); v.damage = 0;
+    const park = nearestRoadPoint11(x, z);
+    // stand off from the incident: a fire truck doesn't park in the fire
+    const a = Math.atan2(park.x - x, park.z - z);
+    e.parkX = Math.hypot(park.x - x, park.z - z) < 8 ? x + Math.sin(a || 0.7) * 9.5 : park.x;
+    e.parkZ = Math.hypot(park.x - x, park.z - z) < 8 ? z + Math.cos(a || 0.7) * 9.5 : park.z;
+    const c = collideCircle(e.parkX, e.parkZ, 1.6); e.parkX = c.x; e.parkZ = c.z;
+    e.x = x; e.z = z; e.mode = "go"; e.t = 0; e.speed = 0;
+    // they come from somewhere real: the hospital, or the fire station,
+    // unless that's absurdly far, in which case from down the road
+    const home = e.kind === "ambulance" ? { x: HOSPITAL.x + 6, z: 60 } : { x: 38, z: 64 };
+    const far = Math.hypot(home.x - x, home.z - z);
+    if (far > 190 || far < 26) {
+      const rp = nearestRoadPoint11(x + rnd11(-40, 40), z + (Math.random() < 0.5 ? -78 : 78));
+      v.group.position.set(rp.x, 0, clamp(rp.z, -170, 240));
+    } else v.group.position.set(home.x, 0, home.z);
+    v.heading = Math.atan2(e.parkX - v.group.position.x, e.parkZ - v.group.position.z);
+    v.group.rotation.y = v.heading;
+    v.group.visible = true;
+    if (e.kind === "ambulance") stats11.ambulance++; else stats11.fireTruck++;
+    notice(e.kind === "ambulance" ? "🚑 Ambulansi inakuja — sirens in the distance" : "🚒 Zimamoto inakuja — the fire truck is coming");
+  }
+  function dispatchAmbulance11(n: Npc) {
+    if (interior) return;
+    if (ambulance11.mode !== "off") {
+      if (ambulance11.patient !== n && !ambulance11.queue.some((q) => q.n === n) && ambulance11.queue.length < 4)
+        ambulance11.queue.push({ n, x: n.x, z: n.z });
+      return;
+    }
+    ambulance11.patient = n;
+    startEmergency11(ambulance11, n.x, n.z);
+  }
+  function dispatchFire11(x: number, z: number, v: Vehicle | null) {
+    if (interior) return;
+    if (fireTruck11.mode !== "off") {
+      if (v && fireTruck11.burning !== v && !fireTruck11.queue.some((q) => q.v === v) && fireTruck11.queue.length < 3)
+        fireTruck11.queue.push({ v, x, z });
+      return;
+    }
+    fireTruck11.burning = v;
+    startEmergency11(fireTruck11, x, z);
+  }
+  function crewWalk11(c: Emergency11["crew"][number], tx: number, tz: number, dt: number, speed = 2.6): boolean {
+    const d = Math.hypot(tx - c.x, tz - c.z);
+    if (d < 0.7) return true;
+    const a = Math.atan2(tx - c.x, tz - c.z);
+    c.heading += wrapAngle(a - c.heading) * Math.min(1, 8 * dt);
+    c.x += Math.sin(c.heading) * Math.min(speed, d * 2) * dt;
+    c.z += Math.cos(c.heading) * Math.min(speed, d * 2) * dt;
+    const col = collideCircle(c.x, c.z, 0.42); c.x = col.x; c.z = col.z;
+    c.phase += dt * 7.5;
+    c.fig.group.position.set(c.x, 0, c.z);
+    c.fig.group.rotation.set(0, c.heading, 0);
+    animateFig(c.fig, c.phase, 1, "walk", elapsed, false);
+    return false;
+  }
+  function updateEmergency11(e: Emergency11, dt: number, night: number) {
+    if (e.mode === "off") {
+      const next = e.queue.shift();
+      if (next) {
+        if (e.kind === "ambulance") { e.patient = next.n ?? null; if (!e.patient?.active) return; startEmergency11(e, e.patient.x, e.patient.z); }
+        else { e.burning = next.v ?? null; startEmergency11(e, next.x, next.z); }
+      }
+      return;
+    }
+    const v = e.v as Vehicle;
+    e.t += dt;
+    // lightbar and siren, the whole street knows
+    if (v.lightbar) {
+      const blink = Math.floor(elapsed * 5) % 2 === 0;
+      v.lightbar.red.emissiveIntensity = blink ? 4 : 0.2;
+      v.lightbar.blue.emissiveIntensity = blink ? 0.2 : 4;
+      v.lightbar.redGlow.visible = blink; v.lightbar.blueGlow.visible = !blink;
+    }
+    v.headMats.forEach((m) => { m.emissiveIntensity = night > 0.3 ? 3 : 0.6; });
+    const distP = Math.hypot(v.group.position.x - state.x, v.group.position.z - state.z);
+    if (e.mode === "go" && distP < 130) audio.siren(clamp(0.12 * (1 - distP / 130), 0, 0.12), elapsed);
+    if (e.mode === "go" || e.mode === "leave") {
+      const tx = e.mode === "go" ? e.parkX : (e.kind === "ambulance" ? HOSPITAL.x + 6 : 38);
+      const tz = e.mode === "go" ? e.parkZ : (e.kind === "ambulance" ? 60 : 64);
+      const d = Math.hypot(tx - v.group.position.x, tz - v.group.position.z);
+      // follow the road grid loosely: run along whichever axis is longer
+      let wx = tx, wz = tz;
+      if (d > 26 && Math.abs(tx - v.group.position.x) > 9 && Math.abs(tz - v.group.position.z) > 9) {
+        const rp = nearestRoadPoint11(v.group.position.x, v.group.position.z);
+        if (Math.hypot(rp.x - v.group.position.x, rp.z - v.group.position.z) > 6) { wx = rp.x; wz = rp.z; }
+        else if (Math.abs(tx - v.group.position.x) > Math.abs(tz - v.group.position.z)) { wx = tx; wz = v.group.position.z; }
+        else { wx = v.group.position.x; wz = tz; }
+      }
+      const want = d < 6 ? Math.max(0, (d - 2.2) * 1.4) : e.mode === "go" ? 17 : 12;
+      e.speed = driveAiVehicle(v, wx, wz, want, dt, e.speed, 1.5);
+      if (e.mode === "go" && (d < 3.4 || e.t > 26)) {
+        if (e.t > 26 && d >= 3.4) { v.group.position.x = e.parkX; v.group.position.z = e.parkZ; }
+        e.speed = 0; e.mode = "crew-out"; e.t = 0;
+        v.heading = Math.atan2(e.x - v.group.position.x, e.z - v.group.position.z);
+        e.crew.forEach((c, i) => {
+          c.x = v.group.position.x + Math.cos(v.heading) * (i ? 1.8 : -1.8);
+          c.z = v.group.position.z - Math.sin(v.heading) * (i ? 1.8 : -1.8);
+          c.fig.group.visible = true;
+          c.fig.group.position.set(c.x, 0, c.z);
+        });
+        audio.honkFar(0.05, 0.8);
+      } else if (e.mode === "leave" && (d < 7 || e.t > 40 || distP > 230)) {
+        e.mode = "off"; v.group.visible = false; e.patient = null; e.burning = null;
+        e.crew.forEach((c) => { c.fig.group.visible = false; });
+      }
+      return;
+    }
+    const [c0, c1] = e.crew as [Emergency11["crew"][number], Emergency11["crew"][number]];
+    if (e.kind === "ambulance") {
+      const n = e.patient;
+      if (!n || !n.active) { e.mode = "leave"; e.t = 0; e.crew.forEach((c) => { c.fig.group.visible = false; }); return; }
+      if (e.mode === "crew-out") {
+        const done0 = crewWalk11(c0, n.x + 0.9, n.z + 0.4, dt, 3.2);
+        const done1 = crewWalk11(c1, n.x - 0.9, n.z - 0.4, dt, 3.2);
+        if ((done0 && done1) || e.t > 14) { e.mode = "treat"; e.t = 0; }
+      } else if (e.mode === "treat") {
+        // kneeling beside them, checking, working — a covered stretcher
+        // appears, because dignity is part of the realism
+        e.crew.forEach((c, i) => {
+          c.heading = Math.atan2(n.x - c.x, n.z - c.z);
+          c.fig.group.rotation.set(0, c.heading, 0);
+          animateFig(c.fig, 0, 0, "crouch", elapsed + i * 3, false);
+        });
+        if (e.t > 1.2 && !n.fig.group.userData.cover11) {
+          const cover = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.1, 1.85),
+            new THREE.MeshStandardMaterial({ color: 0x2e5a6e, roughness: 0.95 }));
+          cover.position.y = 0.3;
+          const holder = new THREE.Group();
+          holder.position.set(n.x, 0, n.z); holder.rotation.y = n.heading;
+          holder.add(cover); scene.add(holder);
+          n.fig.group.userData.cover11 = holder;
+          n.fig.group.visible = false;
+        }
+        if (e.t > 5) { e.mode = "carry"; e.t = 0; }
+      } else if (e.mode === "carry") {
+        const backX = v.group.position.x - Math.sin(v.heading) * (v.len / 2 + 1.2);
+        const backZ = v.group.position.z - Math.cos(v.heading) * (v.len / 2 + 1.2);
+        const done0 = crewWalk11(c0, backX + 0.7, backZ, dt, 1.7);
+        const done1 = crewWalk11(c1, backX - 0.7, backZ, dt, 1.7);
+        const holder = n.fig.group.userData.cover11 as THREE.Group | undefined;
+        if (holder) {
+          holder.position.x = (c0.x + c1.x) / 2; holder.position.z = (c0.z + c1.z) / 2;
+          holder.position.y = 0.55;
+          holder.rotation.y = c0.heading;
+        }
+        n.x = (c0.x + c1.x) / 2; n.z = (c0.z + c1.z) / 2;
+        if ((done0 && done1) || e.t > 16) {
+          if (holder) { scene.remove(holder); n.fig.group.userData.cover11 = undefined; }
+          const dead = pr11(n).dead;
+          n.active = false; n.fig.group.visible = false; resetPerson11(n); n.state = "go";
+          e.patient = null;
+          notice(dead ? "🚑 Wamemchukua. The street is quiet for a moment." : "🚑 Wamemchukua hospitalini — they have a chance");
+          e.mode = "leave"; e.t = 0;
+          e.crew.forEach((c) => { c.fig.group.visible = false; });
+        }
+      }
+      return;
+    }
+    // fire truck: hose out, water on, until it's steam
+    const target = e.burning;
+    const fx = target ? target.group.position.x : e.x, fz = target ? target.group.position.z : e.z;
+    if (e.mode === "crew-out") {
+      const a = Math.atan2(v.group.position.x - fx, v.group.position.z - fz);
+      const done0 = crewWalk11(c0, fx + Math.sin(a + 0.35) * 7.5, fz + Math.cos(a + 0.35) * 7.5, dt, 3.4);
+      const done1 = crewWalk11(c1, fx + Math.sin(a - 0.35) * 7.5, fz + Math.cos(a - 0.35) * 7.5, dt, 3.4);
+      if ((done0 && done1) || e.t > 12) { e.mode = "spray"; e.t = 0; }
+    } else if (e.mode === "spray") {
+      e.crew.forEach((c, i) => {
+        c.heading = Math.atan2(fx - c.x, fz - c.z);
+        c.fig.group.rotation.set(0, c.heading, 0);
+        animateFig(c.fig, 0, 0, "aimRifle", elapsed + i * 2, false);
+        // the jet: a real arc of water that lands on the fire
+        const n = Math.round(26 * qMul11() * dt * 10);
+        for (let k = 0; k < n; k++) {
+          const dx = fx - c.x, dz = fz - c.z, d = Math.hypot(dx, dz) || 1;
+          const flight = d / 13;
+          smokePool11.emit({
+            x: c.x + dx / d * 0.6, y: 1.25, z: c.z + dz / d * 0.6,
+            vx: dx / flight + rnd11(-0.8, 0.8), vy: 13 * flight * 0.5 + rnd11(-0.6, 0.6), vz: dz / flight + rnd11(-0.8, 0.8),
+            life: flight + 0.25, size: rnd11(0.1, 0.26), grav: -13, drag: 0.05,
+            r: 0.7, g: 0.85, b: 0.96, a: 0.8,
+          });
+        }
+      });
+      if (Math.random() < dt * 3) audio.waterJet(0.8);
+      // steam where water meets fire
+      for (let k = 0; k < Math.round(30 * qMul11() * dt * 10); k++) smokePool11.emit({
+        x: fx + rnd11(-1.4, 1.4), y: rnd11(0.6, 1.6), z: fz + rnd11(-1.4, 1.4),
+        vx: rnd11(-0.6, 0.6), vy: rnd11(1.5, 3.4), vz: rnd11(-0.6, 0.6),
+        life: rnd11(1.4, 3), size: rnd11(0.7, 1.4), grow: 1.3, sway: 0.6,
+        r: 0.82, g: 0.85, b: 0.88, a: 0.5,
+      });
+      let anyFire = false;
+      for (const o of vehicles) {
+        if (!o.group.visible || !o.r11?.fire) continue;
+        if (Math.hypot(o.group.position.x - fx, o.group.position.z - fz) < 13) {
+          o.r11.fire = Math.max(0, o.r11.fire - dt * 0.16);
+          o.r11.explodeT = o.r11.wreck ? -1 : Math.max(o.r11.explodeT, 6);
+          if (o.r11.fire > 0.03) anyFire = true;
+          else if (!o.r11.wreck) { o.r11.fire = 0; o.r11.explodeT = -1; o.r11.heat = 0; }
+        }
+      }
+      if (!anyFire && e.t > 3) {
+        notice("🚒 Moto umezimwa — mabaki yanatoa moshi tu");
+        e.mode = "leave"; e.t = 0;
+        e.crew.forEach((c) => { c.fig.group.visible = false; });
+      }
+      if (e.t > 55) { e.mode = "leave"; e.t = 0; e.crew.forEach((c) => { c.fig.group.visible = false; }); }
+    }
+  }
+
+  // ---- crates, barrels, and the ones you shouldn't shoot ---------------
+  interface Prop11 {
+    mesh: THREE.Group; kind: "crate" | "fuel" | "water" | "oil";
+    x: number; z: number; y: number; vx: number; vz: number; vy: number;
+    rotV: number; air: boolean; gone: boolean; fuse: number; respawnT: number;
+    hx: number; hz: number; hRot: number;
+  }
+  const props11: Prop11[] = [];
+  {
+    const crateMat = new THREE.MeshStandardMaterial({ map: crateTexR(), roughness: 0.9 });
+    const crateGeo = new THREE.BoxGeometry(0.86, 0.86, 0.86);
+    const barrelGeo = new THREE.CylinderGeometry(0.31, 0.31, 0.92, 14);
+    const barrelMats: Record<string, THREE.MeshStandardMaterial> = {
+      fuel: new THREE.MeshStandardMaterial({ map: barrelTexR("fuel"), roughness: 0.5, metalness: 0.4 }),
+      water: new THREE.MeshStandardMaterial({ map: barrelTexR("water"), roughness: 0.6, metalness: 0.2 }),
+      oil: new THREE.MeshStandardMaterial({ map: barrelTexR("oil"), roughness: 0.55, metalness: 0.35 }),
+    };
+    const clusters: [number, number, string][] = [
+      [82, 140, "port"], [86, 146, "port"], [124, 136, "port"], [78, 132, "port"],
+      [13, 88, "petrol"], [94, -95, "petrol"], [-73, -35, "petrol"],
+      [8, 8, "market"], [52, 52, "market"], [52, 8, "market"], [8, 52, "market"],
+      [122, 20, "beach"], [124, -38, "beach"], [-14, 234, "strip"], [46, 226, "strip"],
+      [-64, 124, "yard"], [64, -124, "yard"],
+    ];
+    const rr = mulberryR(1111);
+    for (const [cx, cz, kind] of clusters) {
+      const n = 3 + Math.floor(rr() * 4);
+      for (let i = 0; i < n; i++) {
+        const roll = rr();
+        const pk: Prop11["kind"] = kind === "petrol" || kind === "strip"
+          ? (roll < 0.55 ? "fuel" : roll < 0.8 ? "oil" : "crate")
+          : kind === "port" ? (roll < 0.3 ? "fuel" : roll < 0.55 ? "oil" : "crate")
+          : (roll < 0.6 ? "crate" : roll < 0.85 ? "water" : "oil");
+        const x = cx + (rr() - 0.5) * 5, z = cz + (rr() - 0.5) * 5;
+        const c = collideCircle(x, z, 0.7);
+        const g = new THREE.Group();
+        const m = pk === "crate"
+          ? new THREE.Mesh(crateGeo, crateMat)
+          : new THREE.Mesh(barrelGeo, barrelMats[pk] as THREE.MeshStandardMaterial);
+        m.position.y = pk === "crate" ? 0.43 : 0.46;
+        m.castShadow = true; m.receiveShadow = true;
+        g.add(m);
+        if (pk !== "crate") {   // rolled rims
+          for (const y of [0.16, 0.46, 0.76]) {
+            const rim = new THREE.Mesh(new THREE.TorusGeometry(0.315, 0.016, 5, 16), darkTrim);
+            rim.rotation.x = Math.PI / 2; rim.position.y = y; g.add(rim);
+          }
+        }
+        const hRot = rr() * Math.PI;
+        g.position.set(c.x, 0, c.z); g.rotation.y = hRot;
+        scene.add(g);
+        props11.push({ mesh: g, kind: pk, x: c.x, z: c.z, y: 0, vx: 0, vz: 0, vy: 0, rotV: 0, air: false, gone: false, fuse: -1, respawnT: 0, hx: c.x, hz: c.z, hRot });
+      }
+    }
+  }
+  function breakProp11(p: Prop11) {
+    if (p.gone) return;
+    p.gone = true; p.respawnT = 90; p.mesh.visible = false;
+    debris11(p.x, 0.5, p.z, 26, 7, false);
+    audio.crash(0.25);
+  }
+  function explodeBarrel11(p: Prop11) {
+    if (p.gone) return;
+    p.gone = true; p.respawnT = 120; p.mesh.visible = false; p.fuse = -1;
+    explosion11(p.x, p.z, 0.72, true);
+    dispatchFire11(p.x, p.z, null);
+  }
+  function updateProps11(dt: number) {
+    const pv = state.vehicle;
+    for (const p of props11) {
+      if (p.gone) {
+        p.respawnT -= dt;
+        if (p.respawnT <= 0 && Math.hypot(p.hx - state.x, p.hz - state.z) > 60) {
+          p.gone = false; p.x = p.hx; p.z = p.hz; p.y = 0; p.vx = 0; p.vz = 0; p.vy = 0;
+          p.mesh.visible = true; p.mesh.rotation.set(0, p.hRot, 0); p.mesh.position.set(p.x, 0, p.z);
+        }
+        continue;
+      }
+      if (p.fuse > 0) {
+        p.fuse -= dt;
+        emitFlame11(p.x, 0.7, p.z, 0.55);
+        if (p.fuse <= 0) { explodeBarrel11(p); continue; }
+      }
+      const distP = Math.hypot(p.x - state.x, p.z - state.z);
+      if (distP > drawDist11()) { p.mesh.visible = false; continue; }
+      p.mesh.visible = true;
+      // the player's car meets it
+      if (pv && distP < 8) {
+        const dx = p.x - pv.group.position.x, dz = p.z - pv.group.position.z;
+        const d = Math.hypot(dx, dz);
+        const speed = Math.hypot(pv.vx, pv.vz);
+        if (d < pv.radius + 0.55 && vr11(pv).y < 0.8) {
+          const ux = d > 0.05 ? dx / d : 1, uz = d > 0.05 ? dz / d : 0;
+          if (speed > 1.6) {
+            stats11.propsHit++;
+            p.vx = pv.vx * 0.92 + ux * 3; p.vz = pv.vz * 0.92 + uz * 3;
+            p.vy = clamp(speed * 0.22, 1, 6); p.air = true;
+            p.rotV = rnd11(-7, 7);
+            pv.vx *= p.kind === "crate" ? 0.97 : 0.93; pv.vz *= p.kind === "crate" ? 0.97 : 0.93;
+            state.shake = Math.max(state.shake, clamp(speed / 40, 0.08, 0.4));
+            audio.crash(clamp(speed / 26, 0.12, 0.5));
+            if (p.kind === "crate" && speed > 13) breakProp11(p);
+            else if (p.kind === "fuel" && speed > 11) { if (speed > 19) explodeBarrel11(p); else p.fuse = rnd11(0.8, 2.4); }
+            else if (p.kind === "water" && speed > 12) { splash11(p.x, 0.6, p.z, 1.6); audio.splash(1); breakProp11(p); }
+            if (speed > 8) dentVehicle11(pv, p.x, p.z, ux, uz, speed * 0.55);
+            continue;
+          }
+          p.x = pv.group.position.x + ux * (pv.radius + 0.55);
+          p.z = pv.group.position.z + uz * (pv.radius + 0.55);
+        }
+      } else if (!pv && distP < 0.95 && state.y < 0.6) {
+        // Baraka shoulders it aside
+        const a = Math.atan2(p.x - state.x, p.z - state.z);
+        p.vx += Math.sin(a) * dt * 9; p.vz += Math.cos(a) * dt * 9;
+      }
+      // physics: flight, bounce, roll, settle
+      if (p.air || Math.abs(p.vx) > 0.05 || Math.abs(p.vz) > 0.05) {
+        p.x += p.vx * dt; p.z += p.vz * dt;
+        if (p.air) {
+          p.vy -= 17 * dt; p.y += p.vy * dt;
+          p.mesh.rotation.x += p.rotV * dt;
+          p.mesh.rotation.z += p.rotV * 0.6 * dt;
+          if (p.y <= 0) {
+            p.y = 0;
+            if (Math.abs(p.vy) > 4) { p.vy = -p.vy * 0.32; audio.crash(0.2); dust11(p.x, p.z, 6); }
+            else { p.air = false; p.vy = 0; if (p.kind !== "crate") p.mesh.rotation.x = Math.random() < 0.6 ? Math.PI / 2 : 0; else p.mesh.rotation.x = Math.round(p.mesh.rotation.x / (Math.PI / 2)) * Math.PI / 2; p.mesh.rotation.z = 0; }
+            p.vx *= 0.62; p.vz *= 0.62;
+          }
+        } else {
+          p.vx *= Math.exp(-2.6 * dt); p.vz *= Math.exp(-2.6 * dt);
+          if (p.kind !== "crate" && Math.abs(p.mesh.rotation.x) > 1) p.mesh.rotation.y += Math.hypot(p.vx, p.vz) * dt * 1.4;
+        }
+        const c = collideCircle(p.x, p.z, 0.5);
+        if (c.hit) { p.x = c.x; p.z = c.z; p.vx *= -0.35; p.vz *= -0.35; }
+        p.mesh.position.set(p.x, p.y, p.z);
+      }
+    }
+  }
+
+  // ---- stunt ramps --------------------------------------------------------
+  const ramps11: { x: number; z: number; dir: number; name: string }[] = [
+    { x: 100.5, z: 128, dir: 0, name: "Pwani" },
+    { x: 30, z: 225.5, dir: Math.PI / 2, name: "Kigamboni" },
+    { x: 53.5, z: -92, dir: 0, name: "Upanga" },
+    { x: -66.5, z: 96, dir: Math.PI, name: "Mwananyamala" },
+  ];
+  {
+    const rampTex = canvasTex(256, 256, (c, w, h) => {
+      c.fillStyle = "#3a3f44"; c.fillRect(0, 0, w, h);
+      for (let i = 0; i < 900; i++) { const g = 40 + Math.random() * 60; c.fillStyle = `rgba(${g},${g},${g + 6},0.5)`; c.fillRect(Math.random() * w, Math.random() * h, 3, 3); }
+      c.fillStyle = "#fcd116";
+      for (let i = 0; i < 4; i++) {           // chevrons pointing up the ramp
+        const y = 30 + i * 58;
+        c.beginPath(); c.moveTo(28, y + 34); c.lineTo(w / 2, y); c.lineTo(w - 28, y + 34);
+        c.lineTo(w - 28, y + 50); c.lineTo(w / 2, y + 16); c.lineTo(28, y + 50); c.closePath(); c.fill();
+      }
+      c.fillStyle = "#c2202e"; c.fillRect(0, 0, 14, h); c.fillRect(w - 14, 0, 14, h);
+    });
+    const sideMat = new THREE.MeshStandardMaterial({ map: woodTexR(0x6e5236, 5, 0.6), roughness: 0.92 });
+    for (const r of ramps11) {
+      const g = new THREE.Group();
+      const L = 8, H = 1.9, W = 3.6;
+      const slope = Math.atan2(H, L);
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(W, 0.14, Math.hypot(L, H)),
+        [sideMat, sideMat, new THREE.MeshStandardMaterial({ map: rampTex, roughness: 0.85 }), sideMat, sideMat, sideMat]);
+      deck.position.set(0, H / 2, 0); deck.rotation.x = slope;
+      deck.castShadow = true; deck.receiveShadow = true; g.add(deck);
+      for (const sx of [-1, 1]) {
+        // triangular cheeks and scaffold legs
+        const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.12, H, L * 0.55), sideMat);
+        cheek.position.set(sx * (W / 2 - 0.06), H / 2 - 0.2, -L * 0.22); cheek.castShadow = true; g.add(cheek);
+        for (let i = 0; i < 3; i++) {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, H * (1 - i * 0.3), 6), darkTrim);
+          leg.position.set(sx * (W / 2 - 0.3), H * (1 - i * 0.3) / 2, -L / 2 + 0.5 + i * 2.2); g.add(leg);
+        }
+        const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, Math.hypot(L, H), 6),
+          new THREE.MeshStandardMaterial({ color: 0xc2202e, roughness: 0.5, metalness: 0.4 }));
+        rail.rotation.x = Math.PI / 2 - slope;
+        rail.position.set(sx * (W / 2 + 0.08), H / 2 + 0.55, 0); g.add(rail);
+      }
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.62),
+        new THREE.MeshStandardMaterial({ map: canvasTex(256, 72, (c, w, h) => {
+          c.fillStyle = "#111820"; c.fillRect(0, 0, w, h);
+          c.strokeStyle = "#fcd116"; c.lineWidth = 5; c.strokeRect(4, 4, w - 8, h - 8);
+          c.fillStyle = "#fcd116"; c.font = "900 34px Archivo, Arial"; c.textAlign = "center"; c.textBaseline = "middle";
+          c.fillText(`RUKA · ${r.name.toUpperCase()}`, w / 2, h / 2);
+        }), side: THREE.DoubleSide }));
+      sign.position.set(0, H + 0.85, -L / 2 - 0.3); g.add(sign);
+      g.position.set(r.x, 0, r.z);
+      g.rotation.y = r.dir + Math.PI;      // deck rises toward dir
+      scene.add(g);
+    }
+  }
+
+  // ---- street clutter: wires, posters, bins, grass ---------------------
+  let grass11: THREE.InstancedMesh | null = null;
+  {
+    const rr = mulberryR(2026);
+    const polePts: { x: number; z: number; rot: number }[] = [];
+    for (const rx of [...V_ROADS, BOULEVARD_X]) {
+      for (const side of [-1]) {
+        for (let z = -166; z <= 172; z += 28) {
+          if (H_ROADS.some((h) => Math.abs(h - z) < 9)) continue;
+          polePts.push({ x: rx + side * 10.6, z: z + (rr() - 0.5) * 3, rot: Math.PI / 2 });
+        }
+      }
+    }
+    for (const rz of H_ROADS) for (let x = -166; x <= 92; x += 30) {
+      if (V_ROADS.some((v) => Math.abs(v - x) < 9)) continue;
+      polePts.push({ x: x + (rr() - 0.5) * 3, z: rz - 10.6, rot: 0 });
+    }
+    const poleGeo = mergeGeos([
+      { geo: new THREE.CylinderGeometry(0.09, 0.13, 9.2, 7), y: 4.6 },
+      { geo: new THREE.BoxGeometry(2.3, 0.11, 0.11), y: 8.7 },
+      { geo: new THREE.BoxGeometry(1.7, 0.1, 0.1), y: 8.05 },
+      { geo: new THREE.BoxGeometry(0.55, 0.75, 0.4), x: 0.42, y: 6.9 },   // transformer
+      ...[-1.05, 0, 1.05].map((x) => ({ geo: new THREE.CylinderGeometry(0.05, 0.07, 0.18, 6), x, y: 8.85 })),
+    ]);
+    const poles = new THREE.InstancedMesh(poleGeo,
+      new THREE.MeshStandardMaterial({ map: woodTexR(0x5c4a34, 3, 0.8), roughness: 0.95 }), polePts.length);
+    const dummy = new THREE.Object3D();
+    polePts.forEach((p, i) => {
+      dummy.position.set(p.x, 0, p.z); dummy.rotation.set(0, p.rot, (rr() - 0.5) * 0.03);
+      dummy.updateMatrix(); poles.setMatrixAt(i, dummy.matrix);
+      colliders.push({ x: p.x, z: p.z, hw: 0.15, hd: 0.15 });
+    });
+    poles.castShadow = true;
+    scene.add(poles);
+    // catenary wires between neighbours on the same run
+    const wirePts: number[] = [];
+    const runs = new Map<string, { x: number; z: number; rot: number }[]>();
+    for (const p of polePts) {
+      const key = p.rot ? `v${Math.round(p.x)}` : `h${Math.round(p.z)}`;
+      const list = runs.get(key) ?? []; list.push(p); runs.set(key, list);
+    }
+    for (const list of runs.values()) {
+      list.sort((a, b) => (a.rot ? a.z - b.z : a.x - b.x));
+      for (let i = 0; i < list.length - 1; i++) {
+        const a = list[i] as (typeof list)[number], b = list[i + 1] as (typeof list)[number];
+        if (Math.hypot(b.x - a.x, b.z - a.z) > 46) continue;
+        for (const off of [-1.05, 0, 1.05]) {
+          const ax = a.rot ? a.x : a.x + off, az = a.rot ? a.z + off : a.z;
+          const bx = b.rot ? b.x : b.x + off, bz = b.rot ? b.z + off : b.z;
+          // crossarms run across the road, so offset sideways properly
+          const px = a.rot ? off : 0, pz = a.rot ? 0 : off;
+          let prev: [number, number, number] | null = null;
+          for (let s = 0; s <= 8; s++) {
+            const t = s / 8;
+            const pt: [number, number, number] = [
+              (a.x + px) + ((b.x + px) - (a.x + px)) * t,
+              8.9 - Math.sin(t * Math.PI) * 1.15,
+              (a.z + pz) + ((b.z + pz) - (a.z + pz)) * t,
+            ];
+            void ax; void az; void bx; void bz;
+            if (prev) wirePts.push(...prev, ...pt);
+            prev = pt;
+          }
+        }
+      }
+    }
+    const wireGeo = new THREE.BufferGeometry();
+    wireGeo.setAttribute("position", new THREE.Float32BufferAttribute(wirePts, 3));
+    scene.add(new THREE.LineSegments(wireGeo, new THREE.LineBasicMaterial({ color: 0x14171a, transparent: true, opacity: 0.85 })));
+    // posters on the poles: DJ Raha, Simu Pesa, a lost cat named Zawadi
+    for (let t = 0; t < 6; t++) {
+      const parts: { geo: THREE.BufferGeometry; x: number; y: number; z: number; ry: number; rz: number }[] = [];
+      polePts.forEach((p, i) => {
+        if (i % 6 !== t || rr() < 0.35) return;
+        const face = p.rot ? Math.PI / 2 : 0;
+        parts.push({
+          geo: new THREE.PlaneGeometry(0.62, 0.88),
+          x: p.x + Math.sin(face) * 0.16, y: 1.85 + rr() * 0.3, z: p.z + Math.cos(face) * 0.16,
+          ry: face, rz: (rr() - 0.5) * 0.14,
+        });
+      });
+      if (parts.length) scene.add(new THREE.Mesh(mergeGeos(parts),
+        new THREE.MeshStandardMaterial({ map: posterTexR(t), roughness: 0.92, side: THREE.DoubleSide })));
+    }
+    // bins at the corners, some of them hopeful
+    const binPts: { x: number; z: number }[] = [];
+    for (const rx of [...V_ROADS, BOULEVARD_X]) for (const rz of H_ROADS) {
+      if (rr() < 0.25) continue;
+      binPts.push({ x: rx + (rr() < 0.5 ? -9.4 : 9.4), z: rz + (rr() < 0.5 ? -11 : 11) });
+    }
+    const binGeo = mergeGeos([
+      { geo: new THREE.CylinderGeometry(0.34, 0.29, 0.92, 12, 1, true), y: 0.46 },
+      { geo: new THREE.TorusGeometry(0.34, 0.03, 5, 14), y: 0.92, rx: Math.PI / 2 },
+      { geo: new THREE.CylinderGeometry(0.3, 0.3, 0.06, 12), y: 0.86 },
+    ]);
+    const bins = new THREE.InstancedMesh(binGeo,
+      new THREE.MeshStandardMaterial({ color: 0x2e5a44, roughness: 0.6, metalness: 0.35, side: THREE.DoubleSide }), binPts.length);
+    binPts.forEach((p, i) => {
+      dummy.position.set(p.x, 0, p.z); dummy.rotation.set(0, rr() * 3, 0);
+      dummy.updateMatrix(); bins.setMatrixAt(i, dummy.matrix);
+      colliders.push({ x: p.x, z: p.z, hw: 0.3, hd: 0.3 });
+    });
+    bins.castShadow = true;
+    scene.add(bins);
+    // grass tufts where the city lets grass be
+    const tuftGeo = mergeGeos([0, Math.PI / 3, (2 * Math.PI) / 3].map((ry) => ({
+      geo: new THREE.PlaneGeometry(1.1, 0.62), y: 0.3, ry,
+    })));
+    const areas: [number, number, number, number][] = [
+      [10, -110, 50, -70], [-114, 66, -66, 114], [116, -170, 128, 170],
+      [-170, -170, -130, 170], [64, 128, 92, 168], [-60, 190, 60, 218],
+    ];
+    const N = 1400;
+    grass11 = new THREE.InstancedMesh(tuftGeo, new THREE.MeshStandardMaterial({
+      map: grassTuftTexR(), alphaTest: 0.32, side: THREE.DoubleSide, roughness: 0.95,
+    }), N);
+    for (let i = 0; i < N; i++) {
+      const a = areas[Math.floor(rr() * areas.length)] as [number, number, number, number];
+      dummy.position.set(a[0] + rr() * (a[2] - a[0]), 0, a[1] + rr() * (a[3] - a[1]));
+      dummy.rotation.set(0, rr() * Math.PI, 0);
+      const s = 0.7 + rr() * 0.9; dummy.scale.set(s, s * (0.8 + rr() * 0.6), s);
+      dummy.updateMatrix(); grass11.setMatrixAt(i, dummy.matrix);
+    }
+    dummy.scale.set(1, 1, 1);
+    scene.add(grass11);
+  }
+
+  // ---- wet-road light streaks under your car ----------------------------
+  const streaks11 = new THREE.Group();
+  {
+    const tex = canvasTex(64, 256, (c, w, h) => {
+      const g = c.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, "rgba(255,255,255,0.9)"); g.addColorStop(1, "rgba(255,255,255,0)");
+      c.fillStyle = g;
+      for (let i = 0; i < 26; i++) {   // broken by the tarmac, like the real thing
+        const x = 6 + Math.random() * (w - 12);
+        c.globalAlpha = 0.25 + Math.random() * 0.75;
+        c.fillRect(x, Math.random() * 30, 1.5 + Math.random() * 3, h * (0.4 + Math.random() * 0.6));
+      }
+    });
+    for (const [sx, front] of [[-0.7, 1], [0.7, 1], [-0.7, -1], [0.7, -1]] as const) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.85, front > 0 ? 9 : 6),
+        new THREE.MeshBasicMaterial({ map: tex, color: front > 0 ? 0xffe9b8 : 0xff2a1a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+      m.rotation.x = -Math.PI / 2;
+      m.rotation.z = front > 0 ? Math.PI : 0;
+      m.position.set(sx, 0.03, front * (front > 0 ? 6.2 : 4.6));
+      m.renderOrder = 6;
+      streaks11.add(m);
+    }
+    streaks11.visible = false;
+    scene.add(streaks11);
+  }
+
+  function aiCollide11(v: Vehicle, speed: number): number {
+    // AI traffic used to drive through the city like weather. Now the
+    // front and rear circles resolve against the same colliders the
+    // player hits, and a real impact crumples the panel and stops them.
+    const fx = Math.sin(v.heading), fz = Math.cos(v.heading);
+    let out = speed;
+    for (const off of [v.len * 0.34, -v.len * 0.34]) {
+      const cx = v.group.position.x + fx * off, cz = v.group.position.z + fz * off;
+      const c = collideCircle(cx, cz, v.radius * 0.88);
+      if (!c.hit) continue;
+      v.group.position.x += c.x - cx; v.group.position.z += c.z - cz;
+      const vn = (fx * speed) * c.nx + (fz * speed) * c.nz;
+      if (vn < -2.2) {
+        const impact = -vn;
+        v.damage = clamp(v.damage + (impact - 2) * 0.02, 0, 1);
+        dentVehicle11(v, cx, cz, c.nx, c.nz, impact);
+        if (Math.hypot(v.group.position.x - state.x, v.group.position.z - state.z) < 55) audio.crash(clamp(impact / 24, 0.1, 0.5));
+        out = Math.min(out, 0.4);
+        if (v.ai) { v.ai.stuckT += 2.5; v.ai.ignoreT = Math.max(v.ai.ignoreT, 1.2); }
+        if (v.police) v.police.reverseT = Math.max(v.police.reverseT, 0.9);
+      } else if (vn < 0) out = Math.min(out, Math.abs(speed) * 0.55);
+    }
+    return out;
+  }
+
+  function updateRealism11(dt: number, night: number) {
+    realismFrame11++;
+    if (realismFrame11 % 30 === 1) {
+      const scale = (renderer.domElement.height || 700) * 0.85;
+      firePool11.setScale(scale); smokePool11.setScale(scale);
+      if (grass11) { grass11.count = qual10().grass; grass11.visible = qual10().grass > 0; }
+    }
+    const windX = windAmt * 1.6, windZ = windAmt * 0.5;
+    firePool11.update(dt, elapsed, windX * 0.3, windZ * 0.3);
+    smokePool11.update(dt, elapsed, windX, windZ);
+    if (interior) return;
+    // shockwaves
+    for (const sh of shock11) {
+      if (sh.t > 1) { (sh.m.material as THREE.MeshBasicMaterial).opacity = 0; continue; }
+      sh.t += dt * 2.4;
+      sh.m.scale.setScalar(1 + sh.t * 17 * sh.power);
+      (sh.m.material as THREE.MeshBasicMaterial).opacity = clamp(0.55 * (1 - sh.t), 0, 0.55);
+    }
+    const fires: { x: number; z: number; k: number }[] = [];
+    const pv = state.vehicle;
+    for (const v of vehicles) {
+      const st = v.r11;
+      if (!st) continue;
+      // repairs, insurance and race resets all zero the damage — the
+      // wreck notices and becomes a car again, dents and all
+      if (st.fire <= 0 && ((st.wreck || st.charred) && v.damage < 0.4 || st.glassGone && v.damage <= 0.01)) restoreVehicle11(v);
+      if (!v.group.visible) { st.fire = 0; continue; }
+      const distP = Math.hypot(v.group.position.x - state.x, v.group.position.z - state.z);
+      // spin from an off-centre hit bleeds off through the tyres
+      if (Math.abs(st.spinV) > 0.01) {
+        v.heading += st.spinV * dt;
+        v.group.rotation.y = v.heading;
+        st.spinV *= Math.exp(-2.4 * dt);
+      }
+      // airborne / rollover
+      if (st.y > 0 || st.vy > 0 || Math.abs(st.rollV) > 0.02 || Math.abs(st.pitchV) > 0.02) {
+        st.airT += dt;
+        st.vy -= 17 * dt; st.y += st.vy * dt;
+        st.roll += st.rollV * dt; st.pitch += st.pitchV * dt;
+        if (st.y <= 0) {
+          const hit = Math.abs(st.vy);
+          st.y = 0;
+          if (hit > 3.2) {
+            v.damage = clamp(v.damage + (hit - 3) * 0.05, 0, 1);
+            dust11(v.group.position.x, v.group.position.z, 16);
+            sparks11(v.group.position.x, 0.3, v.group.position.z, 18, 6);
+            if (distP < 60) { audio.crash(clamp(hit / 16, 0.2, 0.8)); audio.metalGroan(0.7); }
+            if (v === pv) {
+              state.shake = Math.max(state.shake, clamp(hit / 13, 0.2, 1));
+              if (hit > 8) damagePlayer((hit - 7) * 3);
+              if (st.airT > 0.7) notice(`🛫 Air time ${st.airT.toFixed(1)}s — umetua!`);
+            }
+            dentVehicle11(v, v.group.position.x + Math.sin(v.heading) * v.len * 0.3,
+              v.group.position.z + Math.cos(v.heading) * v.len * 0.3, Math.sin(v.heading), Math.cos(v.heading), hit * 0.9);
+          }
+          st.vy = hit > 6 ? hit * 0.16 : 0;
+          st.airT = 0;
+          // where does it come to rest? wheels, side, or roof
+          const rollNorm = ((st.roll % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2) - Math.PI;
+          if (Math.abs(rollNorm) > 2.2) {
+            if (!st.upsideDown) {
+              st.upsideDown = true; stats11.rollovers++;
+              if (v === pv) onToast("🙃 Gari limepinduka — rock it with steering and gas, or get out");
+            }
+            st.roll = Math.PI * Math.sign(rollNorm || 1);
+          } else if (Math.abs(rollNorm) > 0.9) {
+            st.roll = Math.sign(rollNorm) * Math.PI / 2 * 0.92;
+            st.rollV *= 0.3;
+          } else { st.roll = 0; st.upsideDown = false; }
+          st.rollV *= 0.35; st.pitchV *= 0.3; st.pitch *= 0.25;
+          v.vx *= 0.72; v.vz *= 0.72;
+        }
+      }
+      if (st.upsideDown || Math.abs(st.roll) > 0.5) {
+        // on its side or roof: the player can rock it back, slowly
+        if (v === pv && (input.gas || keys.has("w")) && Math.abs(v.steerVis) > 0.12) {
+          st.rollV -= Math.sign(st.roll) * dt * 2.6;
+          if (Math.abs(st.rollV) > 1.1) { st.vy = Math.max(st.vy, 2.2); st.upsideDown = false; }
+        }
+        v.vx *= Math.exp(-2.2 * dt); v.vz *= Math.exp(-2.2 * dt);
+      }
+      if (st.y > 0 || st.roll !== 0 || st.pitch !== 0 || st.upsideDown) {
+        v.group.position.y = st.y + (Math.abs(st.roll) > 0.5 ? 0.55 : 0);
+        v.group.rotation.z = st.roll;
+        v.group.rotation.x = st.pitch;
+        if (v === pv && player.visible) player.position.y += st.y;
+      } else if (v.group.position.y !== 0) v.group.position.y = 0;
+      // fire
+      if (st.heat > 0 && st.fire <= 0) {
+        st.heat -= dt * 0.08;
+        if (st.heat > 1) { igniteVehicle11(v, 0.35); st.heat = 0; }
+      }
+      if (st.fire > 0) {
+        st.fireT += dt;
+        const rainKill = rainAmt > 0.4 ? dt * 0.05 : 0;
+        st.fire = clamp(st.fire + dt * 0.055 - rainKill, 0, 1);
+        v.damage = clamp(v.damage + dt * 0.045, 0, 1);
+        fires.push({ x: v.group.position.x, z: v.group.position.z, k: st.fire });
+        if (distP < 150) {
+          st.emitAcc += dt * (46 + st.fire * 90) * qMul11() * (v.len > 6 ? 1.5 : 1);
+          const fx = Math.sin(v.heading), fz = Math.cos(v.heading);
+          while (st.emitAcc > 1) {
+            st.emitAcc -= 1;
+            const along = rnd11(-0.42, 0.48) * v.len;
+            emitFlame11(
+              v.group.position.x + fx * along + fz * rnd11(-0.7, 0.7),
+              0.55 + st.y, v.group.position.z + fz * along - fx * rnd11(-0.7, 0.7),
+              0.7 + st.fire * 0.8, windX * 0.4, windZ * 0.4);
+          }
+          if (Math.random() < dt * 6 && distP < 45) audio.fireCrackle(clamp(1 - distP / 45, 0.1, 1));
+          if (Math.random() < dt * 1.4) sparks11(v.group.position.x, 1.2, v.group.position.z, 10, 5);
+        }
+        // fire spreads to what's parked too close, and to fuel barrels
+        if (realismFrame11 % 12 === 0) {
+          for (const o of vehicles) {
+            if (o === v || !o.group.visible || o.r11?.fire) continue;
+            const d = Math.hypot(o.group.position.x - v.group.position.x, o.group.position.z - v.group.position.z);
+            if (d < 7.5) vr11(o).heat += 0.16 * st.fire * (1 - d / 8) + 0.03;
+          }
+          for (const p of props11) {
+            if (p.gone || p.kind !== "fuel" || p.fuse > 0) continue;
+            if (Math.hypot(p.x - v.group.position.x, p.z - v.group.position.z) < 6) p.fuse = rnd11(2, 6);
+          }
+          if (st.fire > 0.5) dispatchFire11(v.group.position.x, v.group.position.z, v);
+        }
+        if (v.ai?.active) { v.ai.dwell = Math.max(v.ai.dwell, 3); v.ai.speed *= Math.exp(-3 * dt); }
+        if (v === pv) {
+          if (!fate) state.health = clamp(state.health - dt * (2 + st.fire * 8) * diff10().damage, 0, 100);
+          burnToastT11 -= dt;
+          if (burnToastT11 <= 0) { burnToastT11 = 3.5; onToast("🔥 Moto unaenea — get out of the car!"); }
+        }
+        if (st.explodeT > 0) {
+          st.explodeT -= dt * (0.6 + st.fire);
+          if (st.explodeT <= 0) explodeVehicle11(v);
+        } else if (st.wreck && st.fireT > 26) {
+          st.fire = Math.max(0, st.fire - dt * 0.1);   // wrecks burn out to a smoulder
+          if (st.fire <= 0.05 && Math.random() < dt * 2) smokePool11.emit({
+            x: v.group.position.x, y: 1, z: v.group.position.z, vy: 1.4,
+            life: 3.5, size: 1.1, grow: 0.8, sway: 0.5, r: 0.3, g: 0.3, b: 0.3, a: 0.4 });
+        }
+      }
+    }
+    // fire lights follow the nearest fires
+    fires.sort((a, b) => Math.hypot(a.x - state.x, a.z - state.z) - Math.hypot(b.x - state.x, b.z - state.z));
+    fireLights11.forEach((l, i) => {
+      const f = settings.quality === "low" && i > 0 ? undefined : fires[i];
+      if (!f) { l.intensity *= Math.exp(-6 * dt); return; }
+      l.position.set(f.x, 2.2, f.z);
+      l.intensity = (60 + f.k * 190) * (0.82 + Math.sin(elapsed * 23 + i * 7) * 0.12 + Math.random() * 0.12) * (0.55 + night * 0.7);
+    });
+    // ramps, drift smoke, tyre squeal
+    if (pv) {
+      const st = vr11(pv);
+      st.rampT -= dt;
+      const speed = Math.hypot(pv.vx, pv.vz);
+      if (st.rampT <= 0 && st.y <= 0.05 && speed > 7) {
+        for (const r of ramps11) {
+          const dx = pv.group.position.x - r.x, dz = pv.group.position.z - r.z;
+          if (Math.hypot(dx, dz) > 5) continue;
+          const fx = Math.sin(r.dir), fz = Math.cos(r.dir);
+          const along = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx);
+          const vAlong = pv.vx * fx + pv.vz * fz;
+          if (lat < 1.9 && along > -1 && along < 4.5 && vAlong > 7) {
+            st.vy = clamp(vAlong * 0.36, 3, 13);
+            st.pitchV = -0.35 - vAlong * 0.012;
+            st.rampT = 2.5; stats11.jumps++;
+            state.shake = Math.max(state.shake, 0.25);
+            audio.whoosh();
+            notice(`🛫 Ruka ${r.name} — ${Math.round(speed * 3.6)} km/h!`);
+            break;
+          }
+        }
+      }
+      const fx = Math.sin(pv.heading), fz = Math.cos(pv.heading);
+      const lat = pv.vx * fz - pv.vz * fx;
+      if (st.y <= 0.05 && Math.abs(lat) > 4.5 && speed > 8) {
+        skidT11 -= dt;
+        if (skidT11 <= 0) { skidT11 = 0.4; audio.skid(clamp(Math.abs(lat) / 12, 0.2, 1)); }
+        for (const off of [pv.len * 0.34, -pv.len * 0.34]) {
+          if (Math.random() < 0.8) smokePool11.emit({
+            x: pv.group.position.x + fx * off, y: 0.22, z: pv.group.position.z + fz * off,
+            vx: -pv.vx * 0.08 + rnd11(-0.5, 0.5), vy: rnd11(0.4, 1.2), vz: -pv.vz * 0.08 + rnd11(-0.5, 0.5),
+            life: rnd11(0.7, 1.6), size: 0.5, grow: 1.2, drag: 1.2,
+            r: rainAmt > 0.3 ? 0.75 : 0.62, g: 0.62, b: 0.6, a: 0.42,
+          });
+        }
+      }
+      // spray off the tyres in the rain, dust off them in the dry
+      if (speed > 9 && st.y <= 0.05 && Math.random() < 0.75) {
+        const bx = pv.group.position.x - fx * pv.len * 0.45, bz = pv.group.position.z - fz * pv.len * 0.45;
+        if (rainAmt > 0.25) smokePool11.emit({
+          x: bx + fz * rnd11(-0.8, 0.8), y: 0.25, z: bz - fx * rnd11(-0.8, 0.8),
+          vx: -pv.vx * 0.25 + rnd11(-1, 1), vy: rnd11(1, 3), vz: -pv.vz * 0.25 + rnd11(-1, 1),
+          life: rnd11(0.5, 1.1), size: rnd11(0.3, 0.7), grow: 1, grav: -6,
+          r: 0.74, g: 0.82, b: 0.9, a: 0.5 });
+        else if (rainAmt < 0.05 && Math.random() < 0.5) smokePool11.emit({
+          x: bx, y: 0.2, z: bz, vx: -pv.vx * 0.06, vy: rnd11(0.3, 0.9), vz: -pv.vz * 0.06,
+          life: rnd11(1, 2.2), size: 0.6, grow: 1, sway: 0.4, r: 0.68, g: 0.6, b: 0.47, a: 0.3 });
+      }
+    }
+    // wet streaks
+    const wet = clamp(rainAmt * 1.3, 0, 1);
+    if (pv && wet > 0.15 && night > 0.25) {
+      streaks11.visible = true;
+      streaks11.position.set(pv.group.position.x, 0.02, pv.group.position.z);
+      streaks11.rotation.y = pv.heading;
+      streaks11.children.forEach((m, i) => {
+        ((m as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = wet * night * (i < 2 ? 0.5 : 0.62);
+      });
+    } else streaks11.visible = false;
+    // dry-season dust drifting through the streets
+    if (rainAmt < 0.05 && settings.quality !== "low") {
+      dustAcc11 += dt * 5 * qMul11();
+      while (dustAcc11 > 1) {
+        dustAcc11 -= 1;
+        const a = Math.random() * Math.PI * 2, d = rnd11(8, 55);
+        smokePool11.emit({
+          x: state.x + Math.sin(a) * d, y: rnd11(0.2, 2.4), z: state.z + Math.cos(a) * d,
+          vx: windX * 2.2, vy: rnd11(-0.05, 0.2), vz: windZ * 2.2,
+          life: rnd11(3, 7), size: rnd11(1.2, 3), grow: 0.5, sway: 0.8,
+          r: 0.72, g: 0.64, b: 0.5, a: 0.1 });
+      }
+    }
+    // Baraka knocked off his feet
+    if (playerDownT11 > 0) {
+      playerDownT11 -= dt;
+      const k = clamp(playerDownT11 / 0.45, 0, 1);
+      player.rotation.x = -Math.PI / 2 * 0.94 * Math.min(1, k + 0.2) * (playerDownT11 > 0.45 ? 1 : k);
+      player.position.y = state.y + 0.2 * k;
+      ragdollPose11(playerFig, 42, 1 - Math.exp(-6 * dt), false, elapsed);
+      if (playerDownT11 <= 0) { player.rotation.x = 0; notice("🤕 Umeinuka. Mwili unauma, lakini Bongo haijakuua bado"); }
+    }
+    updateProps11(dt);
+    updateEmergency11(ambulance11, dt, night);
+    updateEmergency11(fireTruck11, dt, night);
+    // vehicle detail LOD: interiors and wipers only exist up close
+    if (realismFrame11 % 18 === 0) {
+      const reach = settings.quality === "low" ? 38 : settings.quality === "medium" ? 55 : 78;
+      for (const v of vehicles) {
+        if (!v.group.visible) continue;
+        let d = v.group.userData.detail11 as THREE.Object3D | null | undefined;
+        if (d === undefined) { d = v.group.getObjectByName("detail11") ?? null; v.group.userData.detail11 = d; }
+        if (d) d.visible = Math.hypot(v.group.position.x - state.x, v.group.position.z - state.z) < reach;
+      }
+    }
+  }
+
+  // ======================================================================
+  // 1.1 PERFORMANCE — the country only exists near you
+  // Before this, Dar drew every building, sign, parked car and marker in
+  // the district on every frame, whatever the quality said, and the
+  // towns streamed in 500 metres before the fog would have shown them.
+  // Now static meshes freeze their matrices and cull by distance (small
+  // clutter sooner than towers), parked vehicles and markers do the
+  // same, people lose faces and fingers before they lose silhouettes,
+  // and the governor trims resolution and distance if frames run long.
+  // The game is identical; the phone just stops drawing what nobody sees.
+  // ======================================================================
+  interface Cullable11 { m: THREE.Mesh; x: number; z: number; k: number }
+  const cullables11: Cullable11[] = [];
+  let perfReady11 = false, perfCullT11 = 0, perfLastX11 = 1e9, perfLastZ11 = 1e9;
+  function initPerf11() {
+    if (perfReady11) return;
+    perfReady11 = true;
+    const dynamic = new Set<THREE.Object3D>();
+    const mark = (o: THREE.Object3D | null | undefined) => { if (o) o.traverse((q) => dynamic.add(q)); };
+    mark(player); mark(beacon); mark(sceneProps); mark(roadblockGroup); mark(spikes.group);
+    mark(ferryGroup7); mark(heli.group); mark(streaks11); mark(sky11.mesh);
+    for (const v of vehicles) mark(v.group);
+    for (const n of [...npcs, ...officers]) mark(n.fig.group);
+    for (const a of actors.values()) mark(a.fig.group);
+    for (const f of fighters) mark(f.fig.group);
+    for (const p of pickups) mark(p.group);
+    for (const p of markerProps) mark(p.group);
+    for (const p of props11) mark(p.mesh);
+    for (const c of crafts7.values()) mark(c.group);
+    for (const a of animals8) mark(a.group);
+    for (const b of boats) mark(b);
+    for (const sh of shock11) mark(sh.m);
+    scene.updateMatrixWorld(true);
+    const v3 = new THREE.Vector3();
+    scene.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh || dynamic.has(o)) return;
+      const geo = o.geometry as THREE.BufferGeometry;
+      if (!geo.boundingSphere) geo.computeBoundingSphere();
+      const r = (geo.boundingSphere?.radius ?? 1) * Math.max(o.scale.x, o.scale.y, o.scale.z);
+      if (r > 85) return;                    // ground, sea, highways: always
+      o.getWorldPosition(v3);
+      // small clutter earns a shorter leash than a tower
+      const k = r < 1.4 ? 0.52 : r < 3.5 ? 0.74 : r < 9 ? 0.9 : 1.12;
+      cullables11.push({ m: o, x: v3.x, z: v3.z, k });
+      o.matrixAutoUpdate = false;            // a wall doesn't move; stop asking
+      o.updateMatrix();
+    });
+    for (const v of vehicles) blobShadow11(v.group, v.radius + 0.35, v.len * 0.58);
+    blobShadow11(player, 0.44, 0.44);
+    updateCulling11(true);
+  }
+  function updateCulling11(force = false) {
+    if (!perfReady11 || interior) return;
+    const dx = state.x - perfLastX11, dz = state.z - perfLastZ11;
+    if (!force && dx * dx + dz * dz < 36) return;   // every ~6 metres travelled
+    perfLastX11 = state.x; perfLastZ11 = state.z;
+    const D = drawDist11() * (state.y > 30 ? 1.7 : 1);   // flying earns a view
+    for (const c of cullables11) {
+      const ddx = c.x - state.x, ddz = c.z - state.z, r = D * c.k;
+      c.m.visible = ddx * ddx + ddz * ddz < r * r;
+    }
+    // parked and distant vehicles: full interiors only matter up close
+    const vD = D * 0.92;
+    for (const v of vehicles) {
+      if (v === state.vehicle) { v.group.visible = true; v.group.userData.perfHidden11 = false; continue; }
+      const d = Math.hypot(v.group.position.x - state.x, v.group.position.z - state.z);
+      if (d > vD && v.group.visible) { v.group.visible = false; v.group.userData.perfHidden11 = true; }
+      else if (d <= vD && v.group.userData.perfHidden11) { v.group.visible = true; v.group.userData.perfHidden11 = false; }
+      let det = v.group.userData.detail11 as THREE.Object3D | null | undefined;
+      if (det === undefined) { det = v.group.getObjectByName("detail11") ?? null; v.group.userData.detail11 = det; }
+      if (det) det.visible = d < qual10().detail * perf11.cullMul || v === state.vehicle;
+    }
+    // people: faces, ears and fingers are a close-up luxury
+    const pD = qual10().peopleDetail * perf11.cullMul;
+    const dress = (fig: Figure, x: number, z: number) => {
+      const det = fig.group.userData.detail11 as THREE.Object3D[] | undefined;
+      if (!det) return;
+      const on = Math.hypot(x - state.x, z - state.z) < pD || !!cutscene;
+      for (const d of det) d.visible = on;
+    };
+    for (const n of npcs) if (n.active) dress(n.fig, n.x, n.z);
+    for (const o of officers) if (o.active) dress(o.fig, o.x, o.z);
+    for (const a of actors.values()) if (a.fig.group.visible) dress(a.fig, a.x, a.z);
+    for (const f of fighters) if (f.active) dress(f.fig, f.x, f.z);
+    for (const p of pickups) p.group.visible = !p.taken && Math.hypot(p.x - state.x, p.z - state.z) < D;
+  }
+  /** The governor. Checked a few times a second against real frame times;
+   *  it would rather show a slightly softer, closer city at a smooth
+   *  rate than a sharp one that stutters, in every quality mode. */
+  function governPerf11(now: number) {
+    if (now - perf11.checkedAt < 800) return;
+    perf11.checkedAt = now;
+    if (!settings.dynamicRes) return;
+    const target = settings.quality === "low" ? 30 : 34;   // ms we're willing to spend
+    if (frameMs > target) {
+      perf11.calm = 0;
+      if (renderScale > 0.52) {
+        renderScale = Math.max(0.52, renderScale - (frameMs > target * 1.8 ? 0.18 : 0.1));
+        applyQuality();
+      } else if (perf11.cullMul > 0.45) {
+        perf11.cullMul = Math.max(0.45, perf11.cullMul - 0.14);
+        if (perf11.cullMul < 0.78 && perf11.shadows) { perf11.shadows = false; applyQuality(); }
+        updateCulling11(true);
+      }
+      perf11.level = Math.round((1 - renderScale) * 10 + (1 - perf11.cullMul) * 10);
+    } else if (frameMs < target * 0.62) {
+      // headroom, held for a couple of checks so it doesn't yo-yo
+      if (++perf11.calm >= 2) {
+        perf11.calm = 0;
+        if (perf11.cullMul < 1) {
+          perf11.cullMul = Math.min(1, perf11.cullMul + 0.12);
+          if (perf11.cullMul >= 0.82 && !perf11.shadows) { perf11.shadows = true; applyQuality(); }
+          updateCulling11(true);
+        } else if (renderScale < 1.12) {
+          renderScale = Math.min(1.12, renderScale + 0.07);
+          applyQuality();
+        }
+      }
+    } else perf11.calm = 0;
+  }
+
   (window as unknown as { __bongo?: object }).__bongo = {
     heat: (n: number) => { heat = clamp(n, 0, 520); },
     weather: (w: WeatherKind) => setWeather(w),
@@ -17046,9 +19082,93 @@ export function createGame(
     jumpObjective10: () => { if (objective) { state.x = objective.x; state.z = objective.z; if (state.vehicle) state.vehicle.group.position.set(objective.x, 0, objective.z); } return objective; },
     photoTest10: () => { photo10.on = true; photo10.savedTime = state.time; const url = capturePhoto10({ filter: "none", frame: "bendera", caption: "Pwani", sub: "BONGO CITY 1.0" }); photo10.on = false; state.time = photo10.savedTime; return { len: url.length, head: url.slice(0, 30), photos: s10.photosTaken }; },
     rich10: () => { state.cash = 987654321.7; life.inventory.set("vocha", 140); s9.petFood = 300; s5.plates = 250; s7.chutes = 40; },
+    // ---- 1.1 Uhalisia test hooks ----
+    r11: () => ({
+      stats: { ...stats11 },
+      burning: vehicles.filter((v) => (v.r11?.fire ?? 0) > 0).map((v) => ({ name: v.name, fire: +(v.r11?.fire ?? 0).toFixed(2), wreck: v.r11?.wreck, damage: +v.damage.toFixed(2), x: Math.round(v.group.position.x), z: Math.round(v.group.position.z) })),
+      wrecks: vehicles.filter((v) => v.r11?.wreck).length,
+      down: [...npcs, ...officers].filter((n) => n.active && n.state === "down").map((n) => ({ dead: n.r11?.dead ?? false, serious: n.r11?.serious ?? false, x: Math.round(n.x), z: Math.round(n.z), t: Math.round(n.r11?.deadT ?? 0) })),
+      limping: npcs.filter((n) => n.active && (n.fig.group.userData.limp11 as number) > 0).length,
+      ambulance: { mode: ambulance11.mode, queue: ambulance11.queue.length, x: ambulance11.v ? Math.round(ambulance11.v.group.position.x) : null, z: ambulance11.v ? Math.round(ambulance11.v.group.position.z) : null },
+      fireTruck: { mode: fireTruck11.mode, queue: fireTruck11.queue.length },
+      props: props11.filter((q) => !q.gone).length, propsGone: props11.filter((q) => q.gone).length,
+      player: { health: Math.round(state.health), downT: +playerDownT11.toFixed(2), y: +state.y.toFixed(2), driving: state.vehicle?.name ?? null,
+        carY: +(state.vehicle?.r11?.y ?? 0).toFixed(2), roll: +(state.vehicle?.r11?.roll ?? 0).toFixed(2),
+        upsideDown: state.vehicle?.r11?.upsideDown ?? false, carDamage: +(state.vehicle?.damage ?? 0).toFixed(2),
+        carFire: +(state.vehicle?.r11?.fire ?? 0).toFixed(2) },
+      colliders: colliders.length,
+    }),
+    // put the player in a car at a place, pointing a way, optionally moving
+    drive11: (x: number, z: number, heading = 0, speed = 0, kind = "sedan") => {
+      let v = vehicles.find((q) => q.kind6 === kind && !q.ai?.active && !q.police && !q.r11?.wreck)
+        ?? vehicles.find((q) => q.kind6 === kind && !q.r11?.wreck);
+      if (!v) { v = makeCar(kind, 0xc2202e); scene.add(v.group); vehicles.push(v); }
+      if (v.ai) v.ai.active = false;
+      restoreVehicle11(v); v.damage = 0; v.fuel6 = 90;
+      v.group.visible = true; v.group.position.set(x, 0, z);
+      v.heading = heading; v.group.rotation.set(0, heading, 0);
+      v.vx = Math.sin(heading) * speed; v.vz = Math.cos(heading) * speed;
+      state.vehicle = v; state.x = x; state.z = z; state.heading = heading;
+      state.camYaw = heading; player.visible = true;
+      return v.name;
+    },
+    exitCar11: () => { if (state.vehicle) { state.vehicle.vx = 0; state.vehicle.vz = 0; state.vehicle = null; player.visible = true; } },
+    // a pedestrian standing exactly where the test needs one
+    person11: (x: number, z: number) => {
+      const n = npcs.find((q) => q.kind === "walker") as Npc;
+      n.active = true; n.fig.group.visible = true; resetPerson11(n);
+      n.state = "idle"; n.timer = 60; n.x = x; n.z = z; n.hp = 100; n.role = "walker";
+      n.heading = Math.PI; n.fig.group.position.set(x, 0, z); n.fig.group.rotation.set(0, Math.PI, 0);
+      return { x, z };
+    },
+    car11: (x: number, z: number, heading = 0, kind = "hatch", color = 0x2456a8) => {
+      const v = makeCar(kind, color);
+      scene.add(v.group); vehicles.push(v);
+      v.group.position.set(x, 0, z); v.heading = heading; v.group.rotation.y = heading;
+      v.occupant = false; v.fuel6 = 80;
+      return v.name;
+    },
+    barrel11: (x: number, z: number) => {
+      const p = props11.find((q) => q.kind === "fuel" && !q.gone);
+      if (p) { p.x = x; p.z = z; p.y = 0; p.vx = 0; p.vz = 0; p.mesh.visible = true; p.mesh.position.set(x, 0, z); p.mesh.rotation.set(0, 0, 0); }
+      return !!p;
+    },
+    ignite11: (x?: number, z?: number) => {
+      const v = x === undefined ? state.vehicle
+        : vehicles.filter((q) => q.group.visible).sort((a, b) => Math.hypot(a.group.position.x - x, a.group.position.z - (z ?? 0)) - Math.hypot(b.group.position.x - x, b.group.position.z - (z ?? 0)))[0];
+      if (v) { igniteVehicle11(v, 0.7); vr11(v).explodeT = 3.5; }
+      return v?.name ?? null;
+    },
+    explode11: (x: number, z: number, power = 1) => explosion11(x, z, power, true),
+    kill11: (x: number, z: number) => {
+      const n = npcs.find((q) => q.kind === "walker") as Npc;
+      n.active = true; n.fig.group.visible = true; resetPerson11(n);
+      n.x = x; n.z = z; n.role = "walker";
+      knockPerson11(n, 2, 1, 0.8, "dead", "risasi");
+      return { x, z };
+    },
+    fall11: (h: number) => { state.y = h; state.vy = 0; state.grounded = false; },
+    shades11: (on: boolean) => { shades.visible = on; },
+    cast11: (ids: string[], x = 0, z = 8) => ids.map((id, i) => {
+      const a = actors.get(id) as Actor;
+      a.mode = "scene"; a.x = x + (i - (ids.length - 1) / 2) * 1.5; a.z = z;
+      a.heading = Math.PI; a.pose = "idle"; a.seated = false;
+      a.fig.group.visible = true; a.plate.visible = false;
+      a.fig.group.position.set(a.x, 0, a.z); a.fig.group.rotation.set(0, Math.PI, 0);
+      animateFig(a.fig, 0, 0, "idle", 2 + i, false);
+      return id;
+    }),
+    look11: (x: number, z: number, yaw: number, pitch = 0.12, dist = 1) => {
+      state.x = x; state.z = z; state.camYaw = yaw; state.camPitch = pitch;
+      camDistMul = dist;
+      camPos.set(x - Math.sin(yaw) * 7 * dist, 1.7 + Math.sin(pitch) * 7 * dist, z - Math.cos(yaw) * 7 * dist);
+    },
+    speed11: (s2: number) => { const v = state.vehicle; if (v) { v.vx = Math.sin(v.heading) * s2; v.vz = Math.cos(v.heading) * s2; } },
+    roll11: () => { const v = state.vehicle; if (v) { const st = vr11(v); st.vy = 5; st.rollV = 3.2; } },
+    ramp11: () => ramps11,
+    repair11: () => { const v = state.vehicle; if (v) { v.damage = 0; } },
   };
 
-  // ---------------- day / night ----------------
   const skyDay = new THREE.Color(0x8ec8e8), skyDusk = new THREE.Color(0xf0985e),
     skyNight = new THREE.Color(0x0b1626), skyDawn = new THREE.Color(0xe8a8a0);
   const tmpColor = new THREE.Color();
@@ -17058,6 +19178,10 @@ export function createGame(
   const skyFocus10 = new THREE.Vector3();
   const cloudCol10 = new THREE.Color(), cloudNight10 = new THREE.Color(0x141a22);
   const white10 = new THREE.Color(0xffffff), duskCol10 = new THREE.Color(0xff8a4a);
+  const zen11 = new THREE.Color(), hor11 = new THREE.Color(), sunCol11 = new THREE.Color();
+  const zenDay11 = new THREE.Color(0x2563a8), zenDusk11 = new THREE.Color(0x3a4a72), zenCloud11 = new THREE.Color(0x454f5a);
+  const sunDusk11 = new THREE.Color(0xff7a2a), hemiDusk11 = new THREE.Color(0xf2c49a), hemiNight11 = new THREE.Color(0x2a2620);
+  const sunDir11 = new THREE.Vector3();
   function updateSky() {
     const t = state.time; // 0-24
     const ang = ((t - 6) / 12) * Math.PI; // sunrise 6, sunset 18
@@ -17076,8 +19200,9 @@ export function createGame(
     scene.background = tmpColor;
     if (scene.fog) {
       (scene.fog as THREE.Fog).color.copy(tmpColor).lerp(white10, 0.12);
-      (scene.fog as THREE.Fog).near = lerp(90, 150, day) * (1 - rainAmt * 0.45) * qual10().fog;
-      (scene.fog as THREE.Fog).far = lerp(320, 470, day) * (1 - rainAmt * 0.38 - cloudAmt * 0.12) * qual10().fog;
+      const fogK = qual10().fog * (0.6 + 0.4 * perf11.cullMul) * (state.y > 30 ? 1.6 : 1);
+      (scene.fog as THREE.Fog).near = lerp(90, 150, day) * (1 - rainAmt * 0.45) * fogK;
+      (scene.fog as THREE.Fog).far = lerp(320, 470, day) * (1 - rainAmt * 0.38 - cloudAmt * 0.12) * fogK;
     }
     sun.intensity = (clamp(elev, 0, 1) * 2.7 + duskAmt * 0.7) * (1 - cloudAmt * 0.72) + flashAmt * 1.6;
     sun.color.set(0xfff1d6).lerp(duskCol10, duskAmt * 0.85);
@@ -17095,6 +19220,25 @@ export function createGame(
     signMats.forEach((m) => { m.emissiveIntensity = 0.06 + night * 1.15; });
     const lamp = scene.userData.lighthouseLamp as THREE.Mesh | undefined;
     if (lamp) (lamp.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.3 + night * 3;
+    // 1.1: the dome gets a zenith, a horizon the fog agrees with, and
+    // the sun itself; reflections dim with the day so paint at midnight
+    // doesn't mirror a noon sky
+    {
+      const zen = zen11.setHex(0x060d1e).lerp(zenDay11, day);
+      zen.lerp(zenDusk11, duskAmt * 0.55 * (1 - cloudAmt * 0.7));
+      zen.lerp(zenCloud11, cloudAmt * 0.8);
+      const hor = hor11.copy(tmpColor).lerp(white10, 0.1);
+      const sunDir = sunDir11.set(Math.cos(ang) * -160, Math.max(elev, -0.25) * 170 + 12, 70).normalize();
+      sky11.set(zen, hor, sunDir,
+        sunCol11.setHex(0xfff3d0).lerp(sunDusk11, duskAmt * 0.9),
+        clamp(elev * 3 + 0.6, 0, 1) * (1 - cloudAmt * 0.88) + flashAmt * 0.4,
+        0.35 + cloudAmt * 0.5 + rainAmt * 0.3);
+      sky11.mesh.visible = !underwater7;
+      scene.environmentIntensity = 0.14 + day * 0.62 * (1 - cloudAmt * 0.45) + duskAmt * 0.12 + flashAmt * 0.5;
+      // warmer, lower sun through the haze; moonlight that reads
+      hemi.color.setHex(0xbfd9ee).lerp(hemiDusk11, duskAmt * 0.6);
+      hemi.groundColor.setHex(0x6e6250).lerp(hemiNight11, night * 0.7);
+    }
     return night;
   }
 
@@ -17233,13 +19377,11 @@ export function createGame(
     // run long for a while the drawing buffer steps down, and it climbs
     // back when there's headroom. Resolution is the one lever that never
     // recompiles a shader or drops a feature.
-    if (rawMs > 0 && rawMs < 4000) frameMs = frameMs * 0.85 + rawMs * 0.15;
-    if (now - scaleCheckedAt > 1500) {
-      scaleCheckedAt = now;
-      if (!settings.dynamicRes) { /* you asked for every pixel; you get every pixel */ }
-      else if (frameMs > 46 && renderScale > 0.55) { renderScale = Math.max(0.55, renderScale - 0.15); applyQuality(); }
-      else if (frameMs < 19 && renderScale < 1) { renderScale = Math.min(1, renderScale + 0.1); applyQuality(); }
-    }
+    if (rawMs > 0 && rawMs < 1000) frameMs = frameMs * 0.82 + rawMs * 0.18;
+    void scaleCheckedAt;
+    governPerf11(now);
+    perfCullT11 -= dt;
+    if (perfCullT11 <= 0) { perfCullT11 = 0.22; updateCulling11(); }
     if (dt <= 0) dt = 0.016;
     elapsed += dt; frame++; dragIdle += dt; s10.playSeconds += dt;
     state.time = (state.time + dt / 75) % 24; // 1 game hour ≈ 75 s
@@ -17259,7 +19401,7 @@ export function createGame(
     });
     clouds.forEach((c) => { c.position.x += dt * 1.6; if (c.position.x > 520) c.position.x = -460; });
     for (const p of pickups) {
-      if (p.taken) continue;
+      if (p.taken || !p.group.visible) continue;
       p.group.rotation.y = elapsed * 1.6;
       p.group.position.y = 1.1 + Math.sin(elapsed * 2.2 + p.id) * 0.18;
     }
@@ -17275,7 +19417,7 @@ export function createGame(
       // ---- on foot ----
       audio.engine(false);
       const frozen4 = !!cutscene || !!panel4 || !!passed || !!failed;
-      let mx = panel || liftRide || frozen4 ? 0 : input.joyX + sideKey, mz = panel || liftRide || frozen4 ? 0 : -input.joyY + fwdKey;
+      let mx = panel || liftRide || frozen4 || playerDownT11 > 0 ? 0 : input.joyX + sideKey, mz = panel || liftRide || frozen4 || playerDownT11 > 0 ? 0 : -input.joyY + fwdKey;
       const mag = Math.min(1, Math.hypot(mx, mz));
       if (mag > 0.01) { const n = Math.hypot(mx, mz); mx /= n; mz /= n; }
       const wantSprint = input.sprint || keys.has("shift");
@@ -17308,13 +19450,30 @@ export function createGame(
       jumpQueued = false; input.jump = false;
       if (!state.grounded) {
         state.vy -= 17 * dt; state.y += state.vy * dt;
-        if (state.y <= groundY) { state.y = groundY; state.vy = 0; state.grounded = true; audio.step(true); }
+        if (state.y <= groundY) {
+          const fall = Math.abs(state.vy);
+          state.y = groundY; state.vy = 0; state.grounded = true; audio.step(true);
+          // 1.1: gravity keeps receipts. Water is kinder than tarmac.
+          if (!interior && wadeDepth > 0.25) {
+            splash11(state.x, Math.max(0.1, groundY + 0.6), state.z, clamp(fall / 7, 0.6, 2.4));
+            audio.splash(clamp(fall / 8, 0.4, 1.4));
+            if (fall > 19) state.health = clamp(state.health - (fall - 18) * 2.2 * diff10().damage, 0, 100);
+          } else if (fall > 9.5) {
+            const dmg = (fall - 9) * 4.6 * diff10().damage;
+            state.health = clamp(state.health - dmg, 0, 100);
+            state.shake = Math.max(state.shake, clamp(fall / 18, 0.3, 1));
+            audio.bodyThud(1); dust11(state.x, state.z, 12);
+            if (fall > 13) knockPlayer11(state.heading, fall > 18 ? 2.8 : 1.6);
+            notice(fall > 17 ? "🦴 Umetoka juu sana — something may be broken" : "🤕 Kutua kubaya — that landing hurt");
+          } else if (fall > 6.5) { dust11(state.x, state.z, 5); audio.bodyThud(0.4); }
+        }
       } else state.y = groundY;
       const c = interior ? collideIndoor(state.x, state.z, state.y, 0.4) : collideCircle(state.x, state.z, 0.45, true);
       state.x = c.x; state.z = c.z;
       if (!interior && state.grounded && pierSdf7(state.x, state.z) > 0 && bridgeSdf7(state.x, state.z) > 0
         && waterDepth7(state.x, state.z) > 1.05) {
         swim7 = true; breath7 = 100; state.y = -0.85; state.grounded = false;
+        splash11(state.x, 0.15, state.z, 1.3);
         audio.splash(1.1);
         notice("🏊 Unaogelea — ZAMA kuzama, JUU kupanda");
       }
@@ -17352,7 +19511,7 @@ export function createGame(
       const frozenDrive = !!cutscene || !!panel4 || !!passed || !!failed || (raceState !== null && raceState.count > 0);
       ensureFuel6(v);
       const wantGas = !frozenDrive && (input.gas || keys.has("w") || keys.has("arrowup"));
-      const gas = wantGas && (v.fuel6 ?? 0) > 0;
+      const gas = wantGas && (v.fuel6 ?? 0) > 0 && !v.r11?.wreck && !v.r11?.upsideDown;
       if (wantGas && (v.fuel6 ?? 0) <= 0) notice("⛽ Mafuta yamekwisha — jerry can (J) au petroli");
       if (gas || Math.abs(v.vx)+Math.abs(v.vz) > 1) v.fuel6 = clamp((v.fuel6 ?? 70) - dt * (gas ? 0.22 + Math.hypot(v.vx,v.vz)*0.008 : 0.025), 0, 100);
       const brake = !frozenDrive && (input.brake || keys.has("s") || keys.has("arrowdown"));
@@ -17388,27 +19547,39 @@ export function createGame(
       const gripK = Math.exp(-(hand ? 1.4 : v.grip * (1 - rainAmt * 0.38)) * dt);
       v.vx = nfx * fSpeed + latX * gripK;
       v.vz = nfz * fSpeed + latZ * gripK;
-      let nx = v.group.position.x + v.vx * dt;
-      let nz = v.group.position.z + v.vz * dt;
+      let nx = v.group.position.x, nz = v.group.position.z;
       state.distanceKm += Math.hypot(v.vx, v.vz) * dt / 1000;
-      // collide front & rear circles
-      for (const off of [v.len * 0.34, -v.len * 0.34, 0]) {
-        const cxp = nx + nfx * off, czp = nz + nfz * off;
-        const c = collideCircle(cxp, czp, v.radius * 0.92);
-        if (c.hit) {
-          const impact = Math.abs(v.vx * c.nx + v.vz * c.nz);
-          nx += c.x - cxp; nz += c.z - czp;
+      // 1.1: substeps, so 180 km/h can't tunnel through a lamp post.
+      // Every collider in the world is solid now — buildings, walls,
+      // trees, poles, stalls, bins — and the panel remembers the hit.
+      const subN = clamp(Math.ceil(Math.hypot(v.vx, v.vz) * dt / 0.85), 1, 7);
+      let worstImpact = 0;
+      for (let sub = 0; sub < subN; sub++) {
+        nx += v.vx * dt / subN; nz += v.vz * dt / subN;
+        if (vr11(v).y > 2.6) continue;          // flying over the stalls is allowed
+        for (const off of [v.len * 0.34, -v.len * 0.34, 0]) {
+          const cxp = nx + nfx * off, czp = nz + nfz * off;
+          const c = collideCircle(cxp, czp, v.radius * 0.92);
+          if (!c.hit) continue;
           const vn = v.vx * c.nx + v.vz * c.nz;
-          if (vn < 0) { v.vx -= vn * c.nx * 1.25; v.vz -= vn * c.nz * 1.25; }
+          const impact = Math.abs(vn);
+          nx += c.x - cxp; nz += c.z - czp;
+          if (vn < 0) { v.vx -= vn * c.nx * 1.28; v.vz -= vn * c.nz * 1.28; }
+          if (impact > worstImpact) worstImpact = impact;
           if (impact > 4.5) {
             v.damage = clamp(v.damage + (impact - 3) * 0.028 * armourMul6(v), 0, 1);
-            state.shake = Math.min(1, impact / 16);
-            audio.crash(clamp(impact / 22, 0.15, 0.75));
-            if (impact > 13) state.health = clamp(state.health - (impact - 12) * 1.5 * diff10().damage, 0, 100);
-            onCrash(nx, nz, impact);
-          } else if (impact > 1.6) audio.crash(0.12);
+            dentVehicle11(v, cxp - c.nx * v.radius * 0.6, czp - c.nz * v.radius * 0.6, c.nx, c.nz, impact);
+            if (impact > 19 && Math.random() < 0.5) igniteVehicle11(v, 0.4);
+          }
         }
+        if (worstImpact > 22) break;
       }
+      if (worstImpact > 4.5) {
+        state.shake = Math.min(1, worstImpact / 15);
+        audio.crash(clamp(worstImpact / 20, 0.15, 0.85));
+        if (worstImpact > 13) state.health = clamp(state.health - (worstImpact - 12) * 1.6 * diff10().damage, 0, 100);
+        onCrash(nx, nz, worstImpact);
+      } else if (worstImpact > 1.6) audio.crash(0.12);
       // other parked vehicles: shove them a little, take damage
       for (const o of vehicles) {
         if (o === v || !o.group.visible) continue;
@@ -17429,7 +19600,12 @@ export function createGame(
           }
           if (impact > 5) {
             v.damage = clamp(v.damage + (impact - 3) * 0.022 * armourMul6(v), 0, 1);
-            o.damage = clamp(o.damage + 0.12, 0, 1);
+            o.damage = clamp(o.damage + (impact - 3) * 0.03, 0, 1);
+            const mx = (nx + o.group.position.x) / 2, mz = (nz + o.group.position.z) / 2;
+            dentVehicle11(v, mx, mz, ux, uz, impact);
+            dentVehicle11(o, mx, mz, -ux, -uz, impact * 1.1);
+            if (impact > 17) { if (Math.random() < 0.55) igniteVehicle11(o, 0.45); if (Math.random() < 0.3) igniteVehicle11(v, 0.35); }
+            if (o.ai?.active) { o.ai.dwell = Math.max(o.ai.dwell, 2.5); o.ai.speed = 0; }
             state.shake = Math.min(1, impact / 15);
             audio.crash(clamp(impact / 20, 0.15, 0.7));
             onVehicleHit(o, impact);
@@ -17449,11 +19625,25 @@ export function createGame(
       }
       // rider pose for bike/bajaj
       if (player.visible) {
-        player.position.set(nx, v.isBike ? 0.32 : 0.18, nz);
-        player.rotation.y = v.heading;
-        player.rotation.z = v.group.rotation.z;
+        const carSeat = !v.isBike && v.name !== "Bajaj";
+        player.position.set(nx, v.isBike ? 0.32 : carSeat ? -0.42 : 0.18, nz);
+        player.rotation.set(0, v.heading, v.group.rotation.z);
         poseSeated();
-        if (!v.isBike) player.position.add(new THREE.Vector3(Math.sin(v.heading) * 0.05, 0, Math.cos(v.heading) * 0.05));
+        if (carSeat) {
+          // right-hand drive, hands up on the wheel, head checking mirrors
+          player.position.x += nfz * 0.42 + nfx * 0.24;
+          player.position.z += -nfx * 0.42 + nfz * 0.24;
+          arms.forEach((arm, i) => {
+            arm.sh.rotation.x = -1.12 + v.steerVis * (i === 0 ? 0.55 : -0.55);
+            arm.sh.rotation.z = (i === 0 ? -1 : 1) * 0.34;
+            arm.el.rotation.x = -0.42;
+          });
+          headG.rotation.y = clamp(-v.steerVis * 0.7, -0.5, 0.5);
+          torso.rotation.z = clamp(latG * 0.006, -0.12, 0.12);
+          const wheel = (v.group.userData.steering11 as THREE.Object3D | null | undefined)
+            ?? (v.group.userData.steering11 = v.group.getObjectByName("steering11") ?? null);
+          if (wheel) wheel.rotation.z = -v.steerVis * 2.6;
+        }
       }
       // headlights
       const lightsOn = night > 0.35;
@@ -17525,6 +19715,7 @@ export function createGame(
     if (!interior) updateStage7(dt, night);
     if (!interior) updateStage8(dt, night);
     updateStage9(dt);
+    if (!cutscene) updateRealism11(dt, night); else { firePool11.update(dt, elapsed); smokePool11.update(dt, elapsed); }
     { const p7 = interior ? "" : prompt7(); if (p7) promptText = p7; else if (m7) promptText = ""; }
     if (panel) promptText = "";
     else if (nearThing) promptText = nearThing.label;
@@ -17533,7 +19724,7 @@ export function createGame(
     // ---- camera ----
     const driving = !!state.vehicle || !!craft7;
     const modeNow = mode7();
-    const focus = new THREE.Vector3(state.x, state.vehicle ? 1.5
+    const focus = new THREE.Vector3(state.x, state.vehicle ? 1.5 + (state.vehicle.r11?.y ?? 0)
       : craft7 ? state.y + (craftDef7(craft7.id).kind === "air" ? 2.2 : 2.6)
       : ferryRide7 ? state.y + 1.6
       : interior ? state.y + 1.45 : 1.65 + state.y * (swim7 || fall7 ? 1 : 0.7), state.z);
@@ -17574,9 +19765,9 @@ export function createGame(
 
     if (!m7) { stage4Camera(dt); stage6Camera(dt); }
     applyUnderwater7(night);
-    if (frame % (settings.quality === "low" ? 4 : 2) === 0) drawMinimap();
+    if (frame % (settings.quality === "low" ? 7 : settings.quality === "medium" ? 4 : 2) === 0) drawMinimap();
     hudAcc += dt;
-    if (hudAcc > 0.09) {
+    if (hudAcc > (settings.quality === "low" ? 0.16 : 0.11)) {
       hudAcc = 0;
       const hh = Math.floor(state.time), mm = Math.floor((state.time - hh) * 60);
       onHud({
@@ -17610,6 +19801,7 @@ export function createGame(
     // nobody has ever noticed a daladala's shadow arriving 16ms late.
     renderer.shadowMap.needsUpdate = !interior && sun.castShadow
       && frame % Math.max(1, qual10().shadowEvery) === 0;
+    sky11.mesh.position.copy(camera.position);
     renderer.render(scene, camera);
   }
 
@@ -17676,6 +19868,8 @@ export function createGame(
   player.position.set(state.x, 0, state.z);
   player.rotation.y = state.heading;
   updateSky();
+  initPerf11();
+  applyQuality();   // blob shadows know whether the sun is doing the work
   drawMinimap();
   raf = requestAnimationFrame(step);
   // Floors, wallpaper, kanga, posters: painted one at a time while the
@@ -17714,8 +19908,11 @@ export function createGame(
       audio.setEnabled(settings.sound);
       audio.setVolumes(settings.sfxVol, settings.musicVol);
       if (!settings.voices || !settings.sound) stopVoices();
-      if (!settings.dynamicRes) renderScale = 1;
+      perf11.cullMul = 1; perf11.shadows = true; perf11.calm = 0;
+      renderScale = settings.dynamicRes ? (settings.quality === "low" ? 0.82 : 0.9) : 1;
       applyQuality();
+      updateCulling11(true);
+      ensureCounts();
       if (photo10.on) renderPhoto10();
     },
     snapshot: () => {
@@ -17782,7 +19979,9 @@ export function createGame(
     },
     closePanel() { panel = null; },
     liftTo,
-    drawWorldMap,
+    drawWorldMap, setWaypoint11,
+    clearWaypoint11: () => { waypoint11 = null; wpRoute11 = []; },
+    waypoint11: () => waypoint11 ? { ...waypoint11, dist: Math.round(Math.hypot(waypoint11.x - state.x, waypoint11.z - state.z)) } : null,
     interact,
     // ---------------- Stage 4 handle ----------------
     action4() { nearAction?.run(); nearAction = null; },
