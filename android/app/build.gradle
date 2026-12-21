@@ -23,6 +23,16 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    sourceSets {
+        main {
+            // Binary assets are stored base64-encoded (.b64) in the repo and
+            // decoded by CI before building; keep the .b64 originals out of
+            // the Android resource compiler.
+            res {
+                exclude '**/*.b64'
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled true
