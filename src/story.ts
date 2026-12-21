@@ -72,6 +72,7 @@ export interface Mission4 {
 }
 
 import { MISSIONS2 } from "./story5";
+import { MISSIONS12 } from "./story12";
 import { MISSIONS3, RACES6 } from "./story6";
 import { MISSIONS4 } from "./story7";
 import { MISSIONS5, RACES8 } from "./story8";
@@ -102,6 +103,12 @@ export const CAST: Record<string, CastMember> = {
     bio: "26, Kariakoo born and raised. She cuts kitenge at her aunt's stall by day and builds her own label, NEEMA, at night. She has a plan for her life — you were not in it, and then you were.",
     female: true, top: 0xc22e5c, bottom: 0x312e81, skin: 0x7a4e2c, hair: 5, kanga: 0, pitch: 1.22, rate: 1.0,
     color: "#ff7ab0", home: "neemaShop", phone: "0755 210 338",
+  },
+  omari: {
+    id: "omari", name: "Omari", full: "Omari Mrema", role: "Cousin · Mwanza fisherman, company partner",
+    bio: "31, Baraka's older cousin from Mwanza. The lake took his boat once and gave it back; the debts took longer. He arrived in Dar with a cold box, a plan for a legitimate cold-chain company, and a promise to pay every shilling in public.",
+    female: false, top: 0x2e6fc2, bottom: 0x1c2a38, skin: 0x4a2e1a, hair: 0, pitch: 0.78, rate: 0.96,
+    color: "#38b6d8", home: "fishMarket", phone: "0788 331 207",
   },
   mama: {
     id: "mama", name: "Mama Nia", full: "Mama Nia", role: "Mentor · mama lishe",
@@ -845,7 +852,7 @@ const CHAPTER1: Mission4[] = [
 ];
 
 /** Ch 1 (10) + Ch 2 (9) + Ch 3 (9) + Ch 4 (9) + Ch 5 "Barabara Kuu" (9, Stage 8). */
-export const MISSIONS: Mission4[] = [...CHAPTER1, ...MISSIONS2, ...MISSIONS3, ...MISSIONS4, ...MISSIONS5, ...MISSIONS6];
+export const MISSIONS: Mission4[] = [...CHAPTER1, ...MISSIONS2, ...MISSIONS3, ...MISSIONS4, ...MISSIONS5, ...MISSIONS6, ...MISSIONS12];
 
 // ---------------- side content text ----------------
 export const DATE_ACTIVITIES = [

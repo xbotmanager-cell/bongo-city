@@ -5,6 +5,7 @@
 // alike. One interior exists at a time and it is disposed on the way out,
 // which is what keeps this smooth on a low-end Android phone.
 import * as THREE from "three";
+import { cloneModel } from "./models";
 
 export type BuildingKind =
   | "house" | "apartment" | "hotel" | "shop" | "clothes" | "supermarket"
@@ -1174,6 +1175,8 @@ class B {
   }
   plant(x: number, z: number, y: number, s = 1) {
     const g = this.sub(x, z, y, this.r() * 6.28);
+    const realPlant = cloneModel("fur-pottedplant", { height: 1.05 * s, receive: true });
+    if (realPlant) { g.add(realPlant); this.col(x, z, 0.2 * s, 0.2 * s, y); return; }
     this.cyl(g, 0.2 * s, 0.15 * s, 0.34 * s, mMat(0xb35a2e, 0.9), 0, 0.17 * s, 0, 12);
     this.cyl(g, 0.18 * s, 0.18 * s, 0.05, mMat(0x3a2a1a, 1), 0, 0.34 * s, 0, 12);
     for (let i = 0; i < 9; i++) {
@@ -1225,19 +1228,25 @@ class B {
     const w = seats * 0.72 + 0.5;
     const fab = mMat(color, 0.98);
     const fab2 = mMat(new THREE.Color(color).multiplyScalar(1.14).getHex(), 0.98);
-    this.box(g, w, 0.34, 0.94, fab, 0, 0.3, 0);
-    this.box(g, w, 0.72, 0.24, fab, 0, 0.72, -0.36);
-    for (const s of [-1, 1]) {
-      this.box(g, 0.26, 0.34, 0.98, fab, s * (w / 2 - 0.13), 0.62, 0);
-      this.cyl(g, 0.05, 0.04, 0.14, mMat(0x2c241c, 0.8), s * (w / 2 - 0.2), 0.07, 0.38, 6);
-      this.cyl(g, 0.05, 0.04, 0.14, mMat(0x2c241c, 0.8), s * (w / 2 - 0.2), 0.07, -0.38, 6);
+    const realSofa = cloneModel("fur-loungesofa", { fit: [w, 0.95, 0.98], paint: color, receive: true });
+    if (realSofa) g.add(realSofa);
+    else {
+      this.box(g, w, 0.34, 0.94, fab, 0, 0.3, 0);
+      this.box(g, w, 0.72, 0.24, fab, 0, 0.72, -0.36);
+      for (const s of [-1, 1]) {
+        this.box(g, 0.26, 0.34, 0.98, fab, s * (w / 2 - 0.13), 0.62, 0);
+        this.cyl(g, 0.05, 0.04, 0.14, mMat(0x2c241c, 0.8), s * (w / 2 - 0.2), 0.07, 0.38, 6);
+        this.cyl(g, 0.05, 0.04, 0.14, mMat(0x2c241c, 0.8), s * (w / 2 - 0.2), 0.07, -0.38, 6);
+      }
     }
     for (let i = 0; i < seats; i++) {
       const sx = (i - (seats - 1) / 2) * 0.72;
-      const cushion = this.box(g, 0.66, 0.17, 0.66, fab2, sx, 0.53, 0.08);
-      cushion.rotation.x = 0.04;
-      const back = this.box(g, 0.66, 0.5, 0.16, fab2, sx, 0.82, -0.24);
-      back.rotation.x = -0.14;
+      if (!realSofa) {
+        const cushion = this.box(g, 0.66, 0.17, 0.66, fab2, sx, 0.53, 0.08);
+        cushion.rotation.x = 0.04;
+        const back = this.box(g, 0.66, 0.5, 0.16, fab2, sx, 0.82, -0.24);
+        back.rotation.x = -0.14;
+      }
       if (this.r() < 0.75) { // kanga cushion — every Tanzanian sofa has them
         const p = this.box(g, 0.4, 0.4, 0.13, texMat(kangaTex(Math.floor(this.r() * 8)), 1),
           sx + (this.r() - 0.5) * 0.2, 0.78, -0.1);
@@ -1362,6 +1371,8 @@ class B {
         this.cyl(g, 0.028, 0.024, 0.46, col, sx, 0.23, sz, 6);
       return g;
     }
+    const realChair = cloneModel("fur-chair", { fit: [0.46, 0.98, 0.46], receive: true });
+    if (realChair) { g.add(realChair); return g; }
     const wood = mMat(this.pal.wood, 0.65);
     this.box(g, 0.45, 0.06, 0.43, wood, 0, 0.47, 0);
     this.box(g, 0.42, 0.05, 0.4, mMat(this.pal.sofa, 0.98), 0, 0.52, 0);
@@ -1377,13 +1388,17 @@ class B {
     const g = this.sub(x, z, y, rot);
     const w = double ? 1.6 : 1.0, len = kid ? 1.8 : 2.12;
     const wood = mMat(this.pal.wood, 0.65);
-    this.box(g, w, 0.26, len, wood, 0, 0.22, 0);
-    this.box(g, w + 0.08, 0.95, 0.1, wood, 0, 0.62, -len / 2 - 0.02);
-    this.box(g, w + 0.08, 0.5, 0.08, wood, 0, 0.38, len / 2 + 0.02);
-    for (let i = 0; i < 5; i++)
-      this.box(g, 0.07, 0.6, 0.05, wood, (i / 4 - 0.5) * (w - 0.2), 0.78, -len / 2 - 0.02, 0, false);
+    const realBed = cloneModel("fur-beddouble", { fit: [w + 0.06, 0.85, len + 0.06], receive: true });
+    if (realBed) g.add(realBed);
+    else {
+      this.box(g, w, 0.26, len, wood, 0, 0.22, 0);
+      this.box(g, w + 0.08, 0.95, 0.1, wood, 0, 0.62, -len / 2 - 0.02);
+      this.box(g, w + 0.08, 0.5, 0.08, wood, 0, 0.38, len / 2 + 0.02);
+      for (let i = 0; i < 5; i++)
+        this.box(g, 0.07, 0.6, 0.05, wood, (i / 4 - 0.5) * (w - 0.2), 0.78, -len / 2 - 0.02, 0, false);
+    }
     const sheetC = pickR(this.r, [0xf2efe2, 0xdce8ee, 0xf4e2d4, 0xd9e6da]);
-    this.box(g, w - 0.06, 0.2, len - 0.06, mMat(sheetC, 0.98), 0, 0.45, 0);
+    if (!realBed) this.box(g, w - 0.06, 0.2, len - 0.06, mMat(sheetC, 0.98), 0, 0.45, 0);
     // blanket, folded back a little differently in every house
     const kangaI = Math.floor(this.r() * 8);
     const blank = this.box(g, w - 0.02, 0.11, len * 0.72,
@@ -1669,7 +1684,8 @@ function fridge(b: B, x: number, z: number, y: number, rot: number, drinks = fal
     { const wp = B.tx(x, z, rot, 0, 0.7); b.lamps.push({ x: wp.x, y: y + 1.2, z: wp.z, color: 0xbfe4ff, power: 4 }); }
   } else {
     const body = mMat(pickR(b.r, [0xd8dde2, 0xf2f4f6, 0xb9c2c8]), 0.35, 0.35);
-    b.box(g, 0.78, 1.86, 0.68, body, 0, 0.95, 0);
+    const realFridge = cloneModel("fur-kitchenfridge", { fit: [0.8, 1.88, 0.7], receive: true });
+    if (realFridge) g.add(realFridge); else b.box(g, 0.78, 1.86, 0.68, body, 0, 0.95, 0);
     b.box(g, 0.78, 0.03, 0.02, mMat(0x6a747c, 0.5), 0, 1.32, 0.35, 0, false);
     for (const hy of [1.22, 1.42]) b.cyl(g, 0.018, 0.018, 0.3, mMat(0x8a949c, 0.3, 0.85), 0.33, hy, 0.38, 6);
     // magnets, a child's drawing, shopping list

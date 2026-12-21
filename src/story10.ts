@@ -253,7 +253,10 @@ export const CREDITS10: { h: string; rows: [string, string][] }[] = [
     rows: [
       ["Voices", "English speech with Swahili subtitles — Lupin's call, because a robot pretending to be Swahili would have been an insult"],
       ["Music & sound", "Every note synthesized in the browser: Bongo Radio's five stations, engines, rain, the market"],
-      ["Art", "Original loading paintings and a city drawn entirely in code — no third-party game assets anywhere"],
+      ["Art", "Original loading paintings, and a Tanzania built from real downloaded 3D models"],
+      ["Watu halisi", "Main cast: Microsoft Rocketbox realistic humans (MIT License, © 2020 Microsoft), with blinking, speaking faces. Crowds and every animation: Quaternius Universal Base Characters and Animation Library (CC0), dressed in kanga, kanzu and Kariakoo colours"],
+      ["Muziki wa redio", "Real songs from OpenGameArt, each licence checked on its own page: Karibu Watu Wangu by Patrick de Arteaga (CC-BY 4.0, patrickdearteaga.com), Tribal by Of Far Different Nature (CC0), Jungle Jumpin' by Scott Elliott, Funky Dance by FunnyDude, Palm Tree Paradise Party by DavidKBD and Eric Matyas, Long Summer Nights by DavidKBD, Sunset Magic by Tausdei, New Hip Hop Beat and Lazy Saturday by vandalorum, Summer Vibe Jazz by migfus20 (all CC-BY 4.0 unless noted). Your imported songs stay on your device."],
+      ["Models", "Realistic cars: Mint (CC0), wheels rebuilt so they steer. Houses, guns and the zebra: Quaternius (CC0); animals and props: Kenney (CC0); helicopter, boda boda and aeroplanes: their CC0 creators, recorded in the licences file"],
       ["Engine", "Three.js in the browser, tuned first for a low-end Android phone in landscape"],
     ],
   },

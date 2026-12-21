@@ -60,6 +60,10 @@ export const RADIO: Station6[] = [
     { en: "Traffic: Kariakoo is busy, Posta is expensive, and somebody is racing on the boulevard again. Probably Baraka.", sw: "Trafiki: Kariakoo ina shughuli, Posta ni ghali, na mtu anashindana pwani tena. Labda Baraka." },
     { en: "Petrol prices are up, but a jerry can in the boot is still cheaper than pride.", sw: "Bei za mafuta zimepanda, lakini dumu kwenye buti bado ni rahisi kuliko kiburi." },
     { en: "The fire crew asks drivers to move for sirens. Heroes need the road too.", sw: "Zimamoto wanawaomba madereva waondoke kwa king'ora. Mashujaa nao wanahitaji barabara." }] },
+  { id: "hiphop", name: "Mtaa Hip-Hop 95.3", sw: "Beat za mtaani", host: "richi", tempo: 92, scale: [0, 3, 5, 7], wave: "triangle", lines: [
+    { en: "Mtaa Hip-Hop. Real beats for real streets — no singing about money you don't have.", sw: "Mtaa Hip-Hop. Beat halisi kwa mitaa halisi." }] },
+  { id: "yangu", name: "Redio Yangu", sw: "Nyimbo kutoka simu yako", host: "raha", tempo: 100, scale: [0], wave: "sine", lines: [
+    { en: "Your own station. Add songs in Settings, Music.", sw: "Kituo chako mwenyewe. Ongeza nyimbo kwenye Mipangilio." }] },
   { id: "jazz", name: "Posta Night Jazz", sw: "Usiku wa minara", host: "amina", tempo: 76, scale: [0, 3, 7, 10, 8, 7, 3, 5], wave: "sine", lines: [
     { en: "Posta Night Jazz. The towers are asleep; the city is only pretending.", sw: "Posta Night Jazz. Minara imelala; mji unajifanya tu." }] },
 ];

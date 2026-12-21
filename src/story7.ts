@@ -20,6 +20,8 @@ export const CRAFTS7: CraftDef7[] = [
     note: "Twin outboards and no patience. Zawadi has already asked to race it. Twice." },
   { id: "plane", name: "Pwani Cub", sw: "Ndege ndogo", icon: "🛩️", kind: "air", price: 28000000, rent: 250000, top: 62,
     note: "A four-seat prop plane Zuhura rebuilt herself. She takes off from the south strip and forgives beginners." },
+  { id: "airliner", name: "Ndege ya Abiria", sw: "Ndege kubwa ya abiria", icon: "✈️", kind: "air", price: 240000000, rent: 1800000, top: 95,
+    note: "A full passenger airliner in Bongo colours. She needs the whole strip, a gentle hand, and she rewards both." },
   { id: "heli", name: "Kipepeo", sw: "Helikopta", icon: "🚁", kind: "air", price: 46000000, rent: 400000, top: 44,
     note: "Rescue colours, a winch, and the only way to land on Mbudya's pad or a Posta rooftop." },
 ];

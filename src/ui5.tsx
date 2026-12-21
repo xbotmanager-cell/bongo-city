@@ -139,7 +139,7 @@ export function Panel5UI({ hud, game }: { hud: Hud; game: G }) {
     const g = GANGS[s.turf[t.id] ?? t.owner];
     const mine = (s.turf[t.id] ?? t.owner) === "kariakoo";
     return (
-      <Sheet title={`🚩 ${t.name}`} sub={`${g?.name ?? ""} · ${g?.leader ?? ""}`} cash={hud.cash} close={close} accent={g?.dark ?? "#222"}>
+      <Sheet title={`${t.name}`} sub={`${g?.name ?? ""} · ${g?.leader ?? ""}`} cash={hud.cash} close={close} accent={g?.dark ?? "#222"}>
         <p className="px-4 pt-2.5 text-[12.5px] font-semibold leading-snug text-white/88">{t.blurb}</p>
         <p className="px-4 pt-1 text-[11px] font-semibold italic leading-snug text-white/60">{g?.blurb}</p>
         {note}
@@ -172,7 +172,7 @@ export function Panel5UI({ hud, game }: { hud: Hud; game: G }) {
 
   if (p.kind === "hq") {
     return (
-      <Sheet title="🚩 Makao ya Wana wa Kariakoo" sub={`Kona ${s.owned}/8 · mapato ${tzs4(s.incomeRate)} kwa mara`} cash={hud.cash} close={close} accent="#6e5a06">
+      <Sheet title="Makao ya Wana wa Kariakoo" sub={`Kona ${s.owned}/8 · mapato ${tzs4(s.incomeRate)} kwa mara`} cash={hud.cash} close={close} accent="#6e5a06">
         {note}
         <div className="space-y-2.5 p-3">
           <GangLegend hud={hud} />
@@ -251,7 +251,7 @@ export function Panel5UI({ hud, game }: { hud: Hud; game: G }) {
     const cuts = Object.entries(picks).reduce((a, [role, id]) => a + ((HEIST_CREW[role] ?? []).find((c) => c.id === id)?.cut ?? 0), 0);
     const gross = Math.round(h.loot * (approach === "loud" ? 1.1 : 1));
     return (
-      <Sheet title="🧵 Bodi ya Mpango" sub="Salu · uzi, sehemu na hatima" cash={hud.cash} close={close} accent="#5c1410">
+      <Sheet title="Bodi ya Mpango" sub="Salu · uzi, sehemu na hatima" cash={hud.cash} close={close} accent="#5c1410">
         <p className="px-4 pt-2 text-center text-[12px] font-bold italic text-white/85">“Chagua lengo, chagua timu, chagua kelele. Mimi nitashika uzi.”</p>
         {note}
         <div className="space-y-2.5 p-3">
@@ -311,7 +311,7 @@ export function Panel5UI({ hud, game }: { hud: Hud; game: G }) {
   if (p.kind === "dealer") {
     const stock = WEAPONS.filter((w) => w.black || w.kind === "melee");
     return (
-      <Sheet title="🌙 Mzee Komba — Soko la Giza" sub="Taslimu tu · hakuna majina · 19:30–05:30" cash={hud.cash} close={close} accent="#24301c">
+      <Sheet title="Mzee Komba — Soko la Giza" sub="Taslimu tu · hakuna majina · 19:30–05:30" cash={hud.cash} close={close} accent="#24301c">
         <p className="px-4 pt-2 text-center text-[12.5px] font-bold italic text-white/85">“Duka safi kwa nyakati chafu. Usibembeleze, mwanangu.”</p>
         {note}
         <div className="grid grid-cols-2 gap-1.5 p-3 lg:grid-cols-4">
@@ -365,7 +365,7 @@ export function Panel5UI({ hud, game }: { hud: Hud; game: G }) {
 
   // Kweka
   return (
-    <Sheet title="★ Sajini Kweka" sub="Mafaili mepesi · wiki tulivu · biashara" cash={hud.cash} close={close} accent="#4a3a10">
+    <Sheet title="Sajini Kweka" sub="Mafaili mepesi · wiki tulivu · biashara" cash={hud.cash} close={close} accent="#4a3a10">
       <p className="px-4 pt-2.5 text-center text-[12.5px] font-bold italic text-white/85">“Nyota inapotea kwa bei, Baraka. Wiki inakuwa tulivu kwa bei kubwa zaidi.”</p>
       {note}
       <div className="space-y-2 p-3">

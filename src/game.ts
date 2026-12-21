@@ -6,6 +6,9 @@
 // Kariakoo-style market, daladala / bajaj / boda boda, coastal boulevard,
 // bridge to a lighthouse island. No third-party game assets anywhere.
 import * as THREE from "three";
+import { cloneModel, makeModelActor, modelWheels, setModelPaint, hasModel, type ModelActor, type Actor12 } from "./models";
+import { makeCastActor, makeCrowdActor, CAST_KEYS, speakingFaces, peoplePerf } from "./people";
+export { loadModels } from "./models";
 import {
 buildInterior, isOpen, isTower, openingHours, towerFloors, atmMachine, sayIn, interiorTextureJobs, setInteriorTextureBudget11,
 ITEMS, CATALOG, OUTFITS, SHOP_LINES, SHOP_LINES_EN, HAGGLE_LINES, kangaTex,
@@ -16,6 +19,7 @@ CAST, GIRLS, GIRL_INFO, WEAPONS, weaponById, RACES, MISSIONS, DATE_ACTIVITIES,
 SMS_BANK, repTitle, type Scene, type SceneLine, type Line4, type Step4, type Mission4, type ChoiceLine,
 } from "./story";
 import { GANGS, TURFS, turfById, HEISTS, HEIST_CREW, DEALER_ITEMS, type Turf5, type Heist5 } from "./story5";
+import { radioPlayer13, STATION_TRACKS } from "./radio13";
 import { PAINTS, FINISHES, RIMS, SPOILERS, NEONS, UPGRADES, SHOWROOM, RADIO } from "./story6";
 import { CRAFTS7, craftDef7, FISH7, fishById7, FERRY_STOPS7, BOAT_RACES7 } from "./story7";
 import {
@@ -62,7 +66,7 @@ export interface Settings {
   keyMap: Record<string, string>;
 }
 export const DEFAULT_SETTINGS: Settings = {
-  quality: "medium", sensitivity: 1, sound: true, subtitles: "sw", voices: true,
+  quality: "medium", sensitivity: 1, sound: true, subtitles: "off", voices: true,
   difficulty: "kawaida", fpsMeter: false, dynamicRes: true,
   sfxVol: 0.9, musicVol: 0.8, voiceVol: 0.95, subtitleSize: "m",
   reduceShake: false, reduceFlash: false, aimAssist: "normal",
@@ -136,7 +140,72 @@ export interface StartState {
   s8: Stage8Save;
   s9: Stage9Save;
   s10: Stage10Save;
+  s12: Stage12Save;
 }
+export interface CharWallet12 { cash: number; bank: number; x: number; z: number; heading: number }
+export interface Stage12Save {
+  char: string; unlocked: string[];
+  wallets: Record<string, CharWallet12>;
+  loan: number; capital: number; inflation: number;
+  econMigrated: boolean; millionToast: boolean;
+  hangouts: number; switches: number; friendship: Record<string, number>;
+  club: Club12; bet: Bet12; feed: Feed12[]; notes: string[]; phones: Record<string, number>;
+}
+export interface Club12 {
+  owned: boolean; name: string; level: number; staff: number; dj: number;
+  fee: number; till: number; hype: number; nights: number; earned: number;
+  lastGuests: number; lastNet: number; party: number;
+}
+export interface Bet12 { staked: number; won: number; lost: number; bets: number; day: number; dayStaked: number; biggest: number }
+export interface Feed12 { t: number; what: string; place: string; stars: number; who: string }
+export const FRESH_CLUB12: Club12 = { owned: false, name: "Klabu ya Pwani", level: 1, staff: 3, dj: 0,
+  fee: 10000, till: 0, hype: 34, nights: 0, earned: 0, lastGuests: 0, lastNet: 0, party: 0 };
+export const FRESH_BET12: Bet12 = { staked: 0, won: 0, lost: 0, bets: 0, day: -1, dayStaked: 0, biggest: 0 };
+/** The club DJs, from a cousin with a laptop to a name that fills Pwani. */
+export const CLUB_DJS12 = [
+  { name: "DJ Kijana (laptop ya binamu)", pay: 60000, draw: 0.7 },
+  { name: "DJ Mwanga", pay: 180000, draw: 1.0 },
+  { name: "DJ Zuhura Live", pay: 420000, draw: 1.35 },
+  { name: "DJ Tembo — nyota ya Bongo", pay: 950000, draw: 1.8 },
+];
+export const CLUB_UPGRADES12 = ["Taa za rangi na jukwaa", "Baa ya pili na VIP", "Mfumo wa sauti wa ukweli", "Paani — rooftop ya bahari"];
+export const CLUB_PRICE12 = 12000000;
+/** Original Tanzanian phone brands. A better phone is a bigger,
+ *  sharper screen, a real camera, and the apps that need the power. */
+export const PHONES12 = [
+  { name: "Mwanzo A2", brand: "Mwanzo", price: 0, tier: 0, cam: "8MP · mchana tu", screen: '5.5"', color: "#3a424c",
+    blurb: "Simu uliyofika nayo mjini. Inafanya kazi, kwa heshima yake." },
+  { name: "Pwani Note 9", brand: "Pwani", price: 280000, tier: 1, cam: "48MP · usiku mzuri", screen: '6.5" 90Hz', color: "#0e7c86",
+    blurb: "Kamera ya kweli na betri ya siku mbili. BongoTok haikwami tena." },
+  { name: "Simba X12 Pro", brand: "Simba", price: 950000, tier: 2, cam: "108MP · zoom ya 5x", screen: '6.8" AMOLED 120Hz', color: "#b4531f",
+    blurb: "Simu ya wafanyabiashara. Kila programu, kasi kamili, kioo cha chuma." },
+  { name: "Tembo Ultra", brand: "Tembo", price: 2400000, tier: 3, cam: "200MP · sinema mfukoni", screen: '7.0" AMOLED · kalamu', color: "#2a1450",
+    blurb: "Kilele. Kamera ya sinema, kalamu ya hesabu, na heshima ya Kariakoo yote." },
+];
+export const FRESH_S12: Stage12Save = {
+  char: "baraka", unlocked: ["baraka"], wallets: {},
+  loan: 0, capital: 0, inflation: 1,
+  econMigrated: false, millionToast: false,
+  hangouts: 0, switches: 0, friendship: {},
+  club: { ...FRESH_CLUB12 }, bet: { ...FRESH_BET12 }, feed: [], notes: [], phones: {},
+};
+/** The four playable lives of BONGO CITY 1.2. Baraka first; the others
+ *  unlock as the story earns them — Deo early, Neema mid-story, Omari
+ *  when Mwanza or the DLC brings him home. */
+export const CHARS12 = [
+  { id: "baraka", name: "Baraka", full: "Baraka Mrema", role: "Mwana wa Mwanza · Kariakoo",
+    color: "#fcd116", unlockAt: 0, skill: "Mizani — balanced in everything",
+    bio: "24, from Mwanza. One bag, a cracked phone, and a promise to his mother." },
+  { id: "deo", name: "Deo", full: "Deo 'Dullah' Kessy", role: "Dereva wa bajaj · rafiki wa damu",
+    color: "#3ddc8e", unlockAt: 3, skill: "Uendeshaji — driving & shortcuts",
+    bio: "Three years in the city ahead of Baraka. Green bajaj, every shortcut, every debt collector." },
+  { id: "neema", name: "Neema", full: "Neema Shayo", role: "Mbunifu wa vitenge · NEEMA label",
+    color: "#ff7ab0", unlockAt: 10, skill: "Biashara — haggling & business income",
+    bio: "26, Kariakoo born. Cuts kitenge by day, builds her own label by night, runs the company books." },
+  { id: "omari", name: "Omari", full: "Omari Mrema", role: "Mvuvi wa Mwanza · mshirika wa kampuni",
+    color: "#38b6d8", unlockAt: 20, skill: "Bahari — boats, fishing & regional roads",
+    bio: "31, Baraka's cousin. The lake took his boat and gave it back; he came to Dar to build a legitimate cold-chain company." },
+] as const;
 /** A panel React draws over the city: a shop, the bank, or a lift. */
 export interface Panel {
   kind: "shop" | "bank" | "lift";
@@ -313,6 +382,7 @@ export interface Hud4 {
   objDist: number; objDir: number; timer: number; timerMax: number;
   weapon: string; mag: number; reserve: number; armor: number;
   aiming: boolean; locked: boolean; crouch: boolean; reloading: boolean;
+  hitT: number; killT: number; spreadPx: number; dmgDir: number; dmgT: number;
   weapons: Record<string, { mag: number; reserve: number }>;
   action: string; actionIcon: string;
   cutscene: { title: string; sub: string; who: string; name: string; color: string; text: string;
@@ -354,6 +424,8 @@ export interface Hud {
   s8: Hud8;
   s9: Hud9;
   s10: Hud10;
+  char12: { id: string; name: string; unlocked: string[]; loan: number; capital: number; inflation: number;
+    clock: number; club: Club12; bet: Bet12; feed: Feed12[]; notes: string[]; title: string; phone: number; portraits: Record<string,string> };
 }
 export interface Input {
   joyX: number; joyY: number; sprint: boolean; jump: boolean;
@@ -371,7 +443,7 @@ export const FRESH_START: StartState = {
   x: 100.5, z: 29, heading: Math.PI, cash: 150000, health: 100,
   timeOfDay: 9.4, pickups: [], distanceKm: 0, busted: 0, wasted: 0, carjacks: 0, finesPaid: 0,
   bank: 0, hunger: 82, inventory: [], outfit: "street", wardrobe: ["street"],
-  visited: [], itemsBought: 0, mealsEaten: 0, s4: FRESH_S4, s5: FRESH_S5, s6: FRESH_S6, s7: FRESH_S7, s8: FRESH_S8, s9: FRESH_S9, s10: FRESH_S10,
+  visited: [], itemsBought: 0, mealsEaten: 0, s4: FRESH_S4, s5: FRESH_S5, s6: FRESH_S6, s7: FRESH_S7, s8: FRESH_S8, s9: FRESH_S9, s10: FRESH_S10, s12: FRESH_S12,
 };
 export { ITEMS, CATALOG, OUTFITS };
 export const OUTFIT_NAMES: Record<string, string> = {
@@ -472,7 +544,7 @@ function facade(styleName: string, floors: number, cols: number): THREE.Texture 
   const key = `${styleName}-${floors}-${cols}`;
   const hit = facadeCache.get(key); if (hit) return hit;
   const s = STYLES[styleName] ?? STYLES.cream as FacadeStyle;
-  const W = 256, H = clamp(floors * 42, 128, 640);
+  const W = 512, H = clamp(floors * 86, 256, 1100);
   const tex = canvasTex(W, H, (c) => {
     // 1.1: brick, plaster, curtains, laundry, curtain-wall glass — and a
     // seeded rng per cache key, so a wall is the same wall every load
@@ -535,12 +607,21 @@ class AudioEngine {
   engineGain: GainNode | null = null; enabled = true; private hornNodes: OscillatorNode[] = [];
   private sirenOsc: OscillatorNode | null = null; private sirenGain: GainNode | null = null;
   private rainGain: GainNode | null = null;
+  private engineFilter: BiquadFilterNode | null = null;
+  private engineNoise: AudioBufferSourceNode | null = null;
+  private engineNoiseGain: GainNode | null = null;
+  private lastGear = 0;
   ensure() {
     if (this.ctx) { if (this.ctx.state === "suspended") void this.ctx.resume(); return; }
     try {
       this.ctx = new AudioContext();
-      this.master = this.ctx.createGain(); this.master.gain.value = this.enabled ? 0.9 : 0;
-      this.master.connect(this.ctx.destination);
+      this.master = this.ctx.createGain(); this.master.gain.value = this.enabled ? 0.95 : 0;
+      // a glue compressor: gunshots and daladala horns stop jumping out
+      // of the mix, and the quiet city underneath can finally be heard
+      const comp = this.ctx.createDynamicsCompressor();
+      comp.threshold.value = -18; comp.knee.value = 22; comp.ratio.value = 5;
+      comp.attack.value = 0.004; comp.release.value = 0.24;
+      this.master.connect(comp); comp.connect(this.ctx.destination);
       this.sfx = this.ctx.createGain(); this.sfx.gain.value = this.sfxVol; this.sfx.connect(this.master);
       this.music = this.ctx.createGain(); this.music.gain.value = this.musicVol; this.music.connect(this.master);
       // ocean / city ambience: filtered noise swell
@@ -587,7 +668,38 @@ class AudioEngine {
     const g = this.ctx.createGain(); g.gain.value = vol;
     s.connect(f); f.connect(g); g.connect(this.sfx ?? this.master); s.start(t);
   }
-  step(run: boolean) { this.noiseHit(0.07, run ? 0.16 : 0.09, 500); }
+  step(run: boolean, surface = "tarmac") {
+    const v = run ? 0.17 : 0.1, j = 0.85 + Math.random() * 0.3;
+    if (surface === "sand") { this.noiseHit(0.13, v * 0.7, 1500 * j); this.noiseHit(0.07, v * 0.35, 500); }
+    else if (surface === "grass") { this.noiseHit(0.1, v * 0.8, 2400 * j); }
+    else if (surface === "dirt") { this.noiseHit(0.09, v, 850 * j); this.tone(96 * j, 0.07, "sine", v * 0.5, -24); }
+    else if (surface === "wood") { this.noiseHit(0.06, v * 0.8, 700 * j); this.tone(150 * j, 0.1, "triangle", v * 0.55, -50); }
+    else if (surface === "wet") { this.noiseHit(0.08, v, 3200 * j); setTimeout(()=>this.noiseHit(0.06, v*0.5, 1800), 35); }
+    else { this.noiseHit(0.055, v, 1100 * j); this.tone(82 * j, 0.06, "sine", v * 0.6, -18); }
+  }
+  ignition(diesel = false) {
+    [0,120,240,360].forEach((t,i)=>setTimeout(()=>{ this.tone((diesel?44:58)+i*7,0.12,"sawtooth",0.12,26); this.noiseHit(0.07,0.1,600); },t));
+    setTimeout(()=>{ this.tone(diesel?52:72,0.5,"sawtooth",0.1,-12); this.noiseHit(0.3,0.06,900); },500);
+    setTimeout(()=>this.tone(1568,0.09,"sine",0.045),760);   // seatbelt chime
+  }
+  indicator() { this.tone(2100,0.035,"square",0.035); setTimeout(()=>this.tone(1700,0.035,"square",0.03),90); }
+  uiTap() { this.noiseHit(0.03,0.08,4200); this.tone(1250,0.05,"sine",0.05); }
+  uiBack() { this.tone(740,0.08,"sine",0.06,-160); }
+  notify() { [1318,1760].forEach((f,i)=>setTimeout(()=>this.tone(f,0.35,"sine",0.09),i*110)); }
+  betWin() { [784,988,1318,1568,2093].forEach((f,i)=>setTimeout(()=>this.tone(f,0.5,"triangle",0.12),i*95)); for(let i=0;i<8;i++) setTimeout(()=>this.noiseHit(0.05,0.1,3000+i*500),i*60); }
+  bird(dawn=false) { const f=2200+Math.random()*1400, n=dawn?4:2;
+    for(let i=0;i<n;i++) setTimeout(()=>this.tone(f*(1+ (Math.random()-0.5)*0.2),0.09,"sine",0.028,700),i*140); }
+  distantTraffic() { this.noiseHit(1.6,0.045,340); setTimeout(()=>this.honkFar(0.05,0.9+Math.random()*0.3),400+Math.random()*700); }
+  daladalaCall() { const b=260+Math.random()*120;
+    [0,190,420].forEach((t,i)=>setTimeout(()=>this.tone(b*(1+i*0.14),0.15,"sawtooth",0.04,50),t)); }
+  bodaPass() { this.tone(120,1.1,"sawtooth",0.055,190); this.noiseHit(1.0,0.035,1200); }
+  windGust() { this.noiseHit(2.2,0.05,520); }
+  crickets() { for(let i=0;i<6;i++) setTimeout(()=>this.tone(4600+Math.random()*500,0.05,"sine",0.018),i*110); }
+  churchBell() { [0,1400].forEach(t=>setTimeout(()=>{ this.tone(392,2.2,"sine",0.05); this.tone(587,1.6,"sine",0.025); this.tone(784,1.1,"sine",0.014); },t)); }
+  thunderFar() { this.noiseHit(2.4,0.09,180); }
+  gearShift() { this.noiseHit(0.06,0.09,900); }
+  brakeSqueak() { this.tone(2600+Math.random()*600,0.28,"sine",0.022,-500); }
+  doorLock() { this.noiseHit(0.05,0.18,1600); setTimeout(()=>this.noiseHit(0.05,0.14,1200),110); }
   pickup() { this.tone(880, 0.12, "sine", 0.18); setTimeout(() => this.tone(1318, 0.2, "sine", 0.18), 70); }
   crash(hard: number) { this.noiseHit(0.25, clamp(hard, 0.1, 0.7), 300); this.tone(70, 0.25, "sine", clamp(hard, 0.1, 0.5), -30); }
   door() { this.noiseHit(0.09, 0.25, 900); setTimeout(() => this.noiseHit(0.12, 0.3, 500), 130); }
@@ -609,11 +721,22 @@ class AudioEngine {
       this.engineOsc = this.ctx.createOscillator(); this.engineOsc.type = "sawtooth";
       this.engineOsc2 = this.ctx.createOscillator(); this.engineOsc2.type = "square";
       const f = this.ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 650; f.Q.value = 2;
+      this.engineFilter = f;
       this.engineGain = this.ctx.createGain(); this.engineGain.gain.value = 0.0;
       const g2 = this.ctx.createGain(); g2.gain.value = 0.4;
       this.engineOsc.connect(f); this.engineOsc2.connect(g2); g2.connect(f);
       f.connect(this.engineGain); this.engineGain.connect(this.sfx ?? this.master);
       this.engineOsc.start(); this.engineOsc2.start();
+      // exhaust breath: filtered noise that opens up with the throttle
+      const nlen = this.ctx.sampleRate;
+      const nbuf = this.ctx.createBuffer(1, nlen, this.ctx.sampleRate);
+      const nd = nbuf.getChannelData(0); let lp = 0;
+      for (let i=0;i<nlen;i++){ const w=Math.random()*2-1; lp=(lp+0.22*w)/1.22; nd[i]=lp*2.4; }
+      this.engineNoise = this.ctx.createBufferSource(); this.engineNoise.buffer=nbuf; this.engineNoise.loop=true;
+      const nf=this.ctx.createBiquadFilter(); nf.type="bandpass"; nf.frequency.value=420; nf.Q.value=0.7;
+      this.engineNoiseGain=this.ctx.createGain(); this.engineNoiseGain.gain.value=0;
+      this.engineNoise.connect(nf); nf.connect(this.engineNoiseGain); this.engineNoiseGain.connect(this.sfx ?? this.master);
+      this.engineNoise.start(); this.ignition(pitch < 0.85);
     }
     if (this.engineOsc && this.engineOsc2 && this.engineGain) {
       const t = this.ctx.currentTime;
@@ -621,10 +744,14 @@ class AudioEngine {
       this.engineOsc.frequency.setTargetAtTime(base, t, 0.06);
       this.engineOsc2.frequency.setTargetAtTime(base * 0.5 + 2, t, 0.06);
       this.engineGain.gain.setTargetAtTime(on ? 0.055 + rpm * 0.06 : 0, t, 0.09);
+      this.engineFilter?.frequency.setTargetAtTime(480 + rpm * 1500, t, 0.08);
+      this.engineNoiseGain?.gain.setTargetAtTime(on ? 0.012 + rpm * rpm * 0.075 : 0, t, 0.1);
+      const gear = Math.min(5, Math.floor(rpm * 5.4));
+      if (on && gear !== this.lastGear && rpm > 0.18) { this.lastGear = gear; this.gearShift(); }
       if (!on) {
-        const o1 = this.engineOsc, o2 = this.engineOsc2;
-        this.engineOsc = null; this.engineOsc2 = null; this.engineGain = null;
-        setTimeout(() => { try { o1.stop(); o2.stop(); } catch { /* */ } }, 350);
+        const o1 = this.engineOsc, o2 = this.engineOsc2, nz = this.engineNoise;
+        this.engineOsc = null; this.engineOsc2 = null; this.engineGain = null; this.engineNoise = null; this.engineNoiseGain = null; this.lastGear = 0;
+        setTimeout(() => { try { o1.stop(); o2.stop(); nz?.stop(); } catch { /* */ } }, 350);
       }
     }
   }
@@ -809,6 +936,33 @@ class AudioEngine {
 }
 
 // ======================================================================
+export interface Town12 { id: string; name: string; region: string; x: number; z: number;
+  biome: "coast" | "highland" | "savanna" | "lake" | "island"; sub: string; pay: number }
+export const TOWNS12: Town12[] = [
+  { id: "tanga", name: "Tanga", region: "Tanga", x: -260, z: -430, biome: "coast", sub: "Bandari ya zamani na mapango ya Amboni", pay: 23000 },
+  { id: "moshi", name: "Moshi", region: "Kilimanjaro", x: -640, z: -660, biome: "highland", sub: "Mlimani, kahawa na ndizi", pay: 25000 },
+  { id: "babati", name: "Babati", region: "Manyara", x: -900, z: -470, biome: "savanna", sub: "Ziwa Babati na Hanang", pay: 21000 },
+  { id: "singida", name: "Singida", region: "Singida", x: -1240, z: -300, biome: "savanna", sub: "Mafuta ya alizeti na miamba", pay: 21000 },
+  { id: "tabora", name: "Tabora", region: "Tabora", x: -1420, z: -120, biome: "savanna", sub: "Asali na njia za misafara", pay: 23000 },
+  { id: "shinyanga", name: "Shinyanga", region: "Shinyanga", x: -1420, z: -300, biome: "savanna", sub: "Almasi ya Mwadui karibu", pay: 23000 },
+  { id: "bariadi", name: "Bariadi", region: "Simiyu", x: -1460, z: -470, biome: "savanna", sub: "Pamba na mifugo", pay: 20000 },
+  { id: "geita", name: "Geita", region: "Geita", x: -1620, z: -300, biome: "lake", sub: "Migodi ya dhahabu", pay: 27500 },
+  { id: "bukoba", name: "Bukoba", region: "Kagera", x: -1700, z: -520, biome: "lake", sub: "Kahawa na Ziwa Victoria", pay: 25000 },
+  { id: "musoma", name: "Musoma", region: "Mara", x: -1380, z: -560, biome: "lake", sub: "Samaki na Serengeti karibu", pay: 24500 },
+  { id: "kigoma", name: "Kigoma", region: "Kigoma", x: -1740, z: 40, biome: "lake", sub: "Ziwa Tanganyika na Gombe", pay: 26000 },
+  { id: "mpanda", name: "Mpanda", region: "Katavi", x: -1560, z: 300, biome: "savanna", sub: "Mbuga ya Katavi", pay: 24500 },
+  { id: "sumbawanga", name: "Sumbawanga", region: "Rukwa", x: -1420, z: 430, biome: "highland", sub: "Mahindi na Ziwa Rukwa", pay: 23000 },
+  { id: "songwe", name: "Vwawa", region: "Songwe", x: -1180, z: 470, biome: "highland", sub: "Mipaka na milima", pay: 22000 },
+  { id: "mbeya", name: "Mbeya", region: "Mbeya", x: -1040, z: 420, biome: "highland", sub: "Milima ya kijani na chai", pay: 25000 },
+  { id: "njombe", name: "Njombe", region: "Njombe", x: -880, z: 470, biome: "highland", sub: "Viazi na mbao", pay: 22000 },
+  { id: "iringa", name: "Iringa", region: "Iringa", x: -860, z: 180, biome: "highland", sub: "Isimila na Ruaha", pay: 23000 },
+  { id: "songea", name: "Songea", region: "Ruvuma", x: -620, z: 520, biome: "savanna", sub: "Mahindi na tumbaku", pay: 23000 },
+  { id: "lindi", name: "Lindi", region: "Lindi", x: -240, z: 430, biome: "coast", sub: "Korosho na pwani tulivu", pay: 21000 },
+  { id: "mtwara", name: "Mtwara", region: "Mtwara", x: -120, z: 560, biome: "coast", sub: "Gesi na korosho, bandari ya kusini", pay: 24500 },
+  { id: "zanzibar", name: "Mji Mkongwe", region: "Zanzibar", x: 430, z: -260, biome: "island", sub: "Stone Town, viungo na feri", pay: 29500 },
+  { id: "pemba", name: "Chake Chake", region: "Pemba", x: 470, z: -440, biome: "island", sub: "Karafuu na bahari ya kijani", pay: 27500 },
+];
+
 export interface GameHandle {
   dispose: () => void;
   setPaused: (p: boolean) => void;
@@ -828,6 +982,16 @@ export interface GameHandle {
   closePanel: () => void;
   liftTo: (floor: number) => void;
   drawWorldMap: (c: CanvasRenderingContext2D, w: number, h: number, zoom: number, panX: number, panY: number) => void;
+  travel12: (x: number, z: number, name: string) => { ok: boolean; msg: string };
+  switchChar12: (id: string) => { ok: boolean; msg: string };
+  loan12: (action: "borrow" | "repay", amount: number) => { ok: boolean; msg: string };
+  club12: (action: string, arg?: number) => { ok: boolean; msg: string };
+  bet12: (stake: number, payout: number, label: string) => { ok: boolean; msg: string };
+  betPlace13: (stake: number) => { ok: boolean; msg: string };
+  betSettle13: (stake: number, payout: number, label: string) => { ok: boolean; msg: string };
+  notes12: (notes: string[]) => void;
+  spend12: (amount: number, label: string) => { ok: boolean; msg: string };
+  buyPhone12: (tier: number) => { ok: boolean; msg: string };
   setWaypoint11: (x: number, z: number) => { name: string; dist: number };
   clearWaypoint11: () => void;
   waypoint11: () => { x: number; z: number; name: string; dist: number } | null;
@@ -971,6 +1135,32 @@ export function createGame(
   // temporal dead zone for half the engine.
   const s10: Stage10Save = { ...FRESH_S10, ...(start.s10 ?? {}),
     seen: [...(start.s10?.seen ?? [])], epilogue: [...(start.s10?.epilogue ?? [])] };
+  const s12: Stage12Save = { ...FRESH_S12, ...(start.s12 ?? {}),
+    unlocked: [...(start.s12?.unlocked ?? ["baraka"])],
+    wallets: { ...(start.s12?.wallets ?? {}) },
+    friendship: { ...(start.s12?.friendship ?? {}) },
+    club: { ...FRESH_CLUB12, ...(start.s12?.club ?? {}) },
+    bet: { ...FRESH_BET12, ...(start.s12?.bet ?? {}) },
+    feed: [...(start.s12?.feed ?? [])], notes: [...(start.s12?.notes ?? [])], phones: { ...(start.s12?.phones ?? {}) } };
+  if (!s12.unlocked.includes("baraka")) s12.unlocked.push("baraka");
+  // 1.2 economy: money means something now. A fortune built under the
+  // old generous rules is not deleted — most of the excess becomes
+  // business capital that pays a daily return, and the rest stays
+  // liquid. Earning your next million will feel like Tanzania.
+  let econNote12 = "";
+  if (!s12.econMigrated) {
+    s12.econMigrated = true;
+    const total = start.cash + start.bank;
+    if (total > 2500000) {
+      const excess = total - 2500000;
+      const liquid = 2500000 + Math.round(excess * 0.15);
+      s12.capital += Math.round(excess * 0.85);
+      const ratio = total > 0 ? liquid / total : 1;
+      start.cash = Math.round(start.cash * ratio);
+      start.bank = Math.round(start.bank * ratio);
+      econNote12 = `Uchumi umebadilika: TZS ${s12.capital.toLocaleString("en-US")} imekuwa mtaji wa biashara unaolipa kila siku. Pesa iliyobaki ni yako — na milioni inayofuata itakuwa na maana.`;
+    }
+  }
   // Photo mode (Stage 10): the world holds its breath, you move the
   // camera. `time` lets you scrub the sun for the shot; the real clock
   // is put back exactly as it was when you leave.
@@ -1089,7 +1279,7 @@ export function createGame(
       return /swiftshader|llvmpipe|software/i.test(name);
     } catch { return false; }
   })();
-  let renderScale = softwareGL ? 0.6 : settings.quality === "low" ? 0.82 : settings.quality === "medium" ? 0.88 : 0.92;
+  let renderScale = softwareGL ? 0.38 : settings.quality === "low" ? 0.82 : settings.quality === "medium" ? 0.88 : 0.92;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -1263,6 +1453,144 @@ export function createGame(
   // boulevard median
   const median = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.35, 350), new THREE.MeshStandardMaterial({ color: 0x5d7a48, roughness: 1 }));
   median.position.set(BOULEVARD_X, 0.17, 0); median.receiveShadow = true; scene.add(median);
+  // ---- 1.3 roads: painted curbs, potholes, manholes, lane arrows,
+  // stop lines, speed bumps and Tanzanian signs. Everything static is
+  // merged or instanced, so the whole upgrade costs about a dozen draw
+  // calls for the entire city.
+  {
+    const P: number[] = [], N: number[] = [], C: number[] = [], I: number[] = [];
+    const col13 = new THREE.Color();
+    const rbox = (cx:number,cy:number,cz:number,sx:number,sy:number,sz:number,c:number) => {
+      col13.setHex(c);
+      const faces: [number[],number[][]][] = [
+        [[1,0,0],[[1,-1,-1],[1,1,-1],[1,1,1],[1,-1,1]]],[[-1,0,0],[[-1,-1,1],[-1,1,1],[-1,1,-1],[-1,-1,-1]]],
+        [[0,1,0],[[-1,1,-1],[-1,1,1],[1,1,1],[1,1,-1]]],[[0,0,1],[[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]]],
+        [[0,0,-1],[[1,-1,-1],[-1,-1,-1],[-1,1,-1],[1,1,-1]]]];
+      for (const [n,q] of faces) { const b=P.length/3;
+        for (const v of q) { P.push(cx+(v[0]??0)*sx/2,cy+(v[1]??0)*sy/2,cz+(v[2]??0)*sz/2); N.push(n[0]??0,n[1]??0,n[2]??0); C.push(col13.r,col13.g,col13.b); }
+        I.push(b,b+1,b+2,b,b+2,b+3); }
+    };
+    const nearCross = (v:number, roads:number[]) => roads.some((r)=>Math.abs(v-r)<10.5);
+    // black-and-white curbs, with honest gaps at every junction
+    for (const x of [...V_ROADS, BOULEVARD_X]) {
+      const half = (x===BOULEVARD_X?19:14)/2;
+      for (const sd of [-1,1]) for (let z=-172; z<172; z+=3) {
+        if (nearCross(z+1.5,H_ROADS)) continue;
+        rbox(x+sd*(half+0.18), 0.11, z+1.5, 0.36, 0.22, 3, Math.floor((z+172)/3)%2 ? 0x22252a : 0xe8e4da);
+      }
+    }
+    for (const z of H_ROADS) for (const sd of [-1,1]) for (let x=-172; x<116; x+=3) {
+      if (nearCross(x+1.5,[...V_ROADS,BOULEVARD_X])) continue;
+      rbox(x+1.5, 0.11, z+sd*7.18, 3, 0.22, 0.36, Math.floor((x+172)/3)%2 ? 0xe8e4da : 0x22252a);
+    }
+    // speed bumps near the market and schools, yellow-striped
+    const bumps: [number,number,boolean][] = [[0,38,true],[60,-38,true],[-60,88,true],[28,60,false],[-92,0,false],[90,-60,false],[0,-92,true],[-120,28,true]];
+    for (const [bx,bz,vert] of bumps) for (let i=0;i<7;i++) {
+      const o=-6+i*2;
+      if (vert) rbox(bx+o,0.09,bz,2,0.18,0.85,i%2?0x22252a:0xe8b13a); else rbox(bx,0.09,bz+o,0.85,0.18,2,i%2?0xe8b13a:0x22252a);
+    }
+    const cg = new THREE.BufferGeometry();
+    cg.setAttribute("position", new THREE.Float32BufferAttribute(P,3));
+    cg.setAttribute("normal", new THREE.Float32BufferAttribute(N,3));
+    cg.setAttribute("color", new THREE.Float32BufferAttribute(C,3)); cg.setIndex(I);
+    const curbs = new THREE.Mesh(cg, new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.9 }));
+    curbs.receiveShadow = true; scene.add(curbs);
+    // instanced decals: potholes, manholes, arrows, stop lines
+    const decal = (tex:THREE.Texture, w:number, d:number, spots:[number,number,number,number?][], y=0.095) => {
+      const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(w,d),
+        new THREE.MeshStandardMaterial({ map:tex, transparent:true, roughness:0.97, polygonOffset:true, polygonOffsetFactor:-2, depthWrite:false }), spots.length);
+      const M=new THREE.Matrix4(), Q=new THREE.Quaternion(), E=new THREE.Euler(), V=new THREE.Vector3(), S=new THREE.Vector3();
+      spots.forEach(([x,z,rot,sc],i)=>{ E.set(-Math.PI/2,0,rot); Q.setFromEuler(E); V.set(x,y+i*0.0004,z); S.setScalar(sc??1); M.compose(V,Q,S); m.setMatrixAt(i,M); });
+      m.receiveShadow=true; scene.add(m);
+    };
+    const rr13 = mulberryR(4711);
+    const postMat13 = new THREE.MeshStandardMaterial({ color:0x3a4046, roughness:0.55, metalness:0.6 });
+    const potholes:[number,number,number,number?][]=[], manholes:[number,number,number,number?][]=[];
+    for (const x of [...V_ROADS,BOULEVARD_X]) for (let z=-165;z<170;z+=9) {
+      if (rr13()<0.4 && !nearCross(z,H_ROADS)) potholes.push([x+(rr13()-0.5)*9, z+rr13()*6, rr13()*3, 0.7+rr13()*1.1]);
+      if (rr13()<0.3) manholes.push([x+(rr13()<0.5?-3.4:3.4), z+4, 0, 1]);
+    }
+    for (const z of H_ROADS) for (let x=-165;x<110;x+=9) {
+      if (rr13()<0.4 && !nearCross(x,[...V_ROADS,BOULEVARD_X])) potholes.push([x+rr13()*6, z+(rr13()-0.5)*9, rr13()*3, 0.7+rr13()*1.1]);
+      if (rr13()<0.3) manholes.push([x+4, z+(rr13()<0.5?-3.4:3.4), 0, 1]);
+    }
+    decal(canvasTex(128,128,(c,w,h)=>{ c.clearRect(0,0,w,h);
+      for (let i=0;i<26;i++){ const a=rr13()*7, rad=18+rr13()*38; c.fillStyle=`rgba(${28+rr13()*22},${26+rr13()*18},${24+rr13()*14},${0.55+rr13()*0.4})`;
+        c.beginPath(); c.ellipse(64+Math.cos(a)*rad*0.55,64+Math.sin(a)*rad*0.4,10+rr13()*24,7+rr13()*15,a,0,7); c.fill(); }
+      c.fillStyle="rgba(12,11,10,0.96)"; c.beginPath(); c.ellipse(64,64,38,27,0.4,0,7); c.fill();
+      c.fillStyle="rgba(90,76,60,0.9)"; c.beginPath(); c.ellipse(58,70,26,15,0.4,0,7); c.fill();
+      c.strokeStyle="rgba(20,18,16,0.8)"; c.lineWidth=2;
+      for (let i=0;i<9;i++){ const a=i/9*7; c.beginPath(); c.moveTo(64,64); c.lineTo(64+Math.cos(a)*(46+rr13()*18),64+Math.sin(a)*(36+rr13()*14)); c.stroke(); }
+    }),1.7,1.7,potholes);
+    decal(canvasTex(96,96,(c)=>{ c.clearRect(0,0,96,96); c.fillStyle="#2c2f33"; c.beginPath(); c.arc(48,48,44,0,7); c.fill();
+      c.strokeStyle="#565b61"; c.lineWidth=4; c.beginPath(); c.arc(48,48,38,0,7); c.stroke(); c.beginPath(); c.arc(48,48,24,0,7); c.stroke();
+      c.fillStyle="#17191c"; for(let i=0;i<8;i++){const a=i/8*7;c.beginPath();c.arc(48+Math.cos(a)*31,48+Math.sin(a)*31,4.5,0,7);c.fill();}
+    }),1.05,1.05,manholes);
+    const arrows:[number,number,number,number?][]=[], stops:[number,number,number,number?][]=[];
+    for (const x of [...V_ROADS,BOULEVARD_X]) for (const z of H_ROADS) {
+      arrows.push([x+3.4,z+17,Math.PI],[x-3.4,z-17,0]);
+      stops.push([x+3.4,z+12.6,0],[x-3.4,z-12.6,0]);
+      if (x!==BOULEVARD_X) { arrows.push([x+17,z-3.4,Math.PI/2],[x-17,z+3.4,-Math.PI/2]); stops.push([x+12.6,z-3.4,Math.PI/2],[x-12.6,z+3.4,Math.PI/2]); }
+    }
+    decal(canvasTex(64,128,(c,w,h)=>{ c.clearRect(0,0,w,h); c.fillStyle="rgba(240,236,226,0.94)";
+      c.fillRect(26,42,12,80); c.beginPath(); c.moveTo(6,48); c.lineTo(32,4); c.lineTo(58,48); c.closePath(); c.fill();
+      wearPaint(c,0,0,w,h,mulberryR(7),0.8); }),1.5,3.4,arrows,0.1);
+    decal(canvasTex(128,16,(c,w,h)=>{ c.fillStyle="rgba(242,238,228,0.95)"; c.fillRect(0,2,w,12); wearPaint(c,0,0,w,h,mulberryR(8),0.7); }),6.4,0.55,stops,0.1);
+    // Tanzanian signs on posts
+    const signTex13 = (draw:(c:CanvasRenderingContext2D,w:number,h:number)=>void,w=192,h=192)=>canvasTex(w,h,draw);
+    const SIGNS13: Record<string,{tex:THREE.Texture,w:number,h:number}> = {
+      simama:{w:1.15,h:1.15,tex:signTex13((c,w,h)=>{c.clearRect(0,0,w,h);c.fillStyle="#c81e1e";c.strokeStyle="#fff";c.lineWidth=8;
+        c.beginPath(); for(let i=0;i<8;i++){const a=i/8*Math.PI*2+Math.PI/8;const x=96+Math.cos(a)*90,y=96+Math.sin(a)*90;i?c.lineTo(x,y):c.moveTo(x,y);} c.closePath();c.fill();c.stroke();
+        c.fillStyle="#fff";c.font="900 34px Archivo, Arial";c.textAlign="center";c.textBaseline="middle";c.fillText("SIMAMA",96,96);})},
+      speed50:{w:1.05,h:1.05,tex:signTex13((c)=>{c.clearRect(0,0,192,192);c.fillStyle="#f6f4ee";c.beginPath();c.arc(96,96,92,0,7);c.fill();
+        c.strokeStyle="#c81e1e";c.lineWidth=20;c.beginPath();c.arc(96,96,80,0,7);c.stroke();c.fillStyle="#14181d";c.font="900 82px Archivo, Arial";c.textAlign="center";c.textBaseline="middle";c.fillText("50",96,100);})},
+      speed30:{w:1.05,h:1.05,tex:signTex13((c)=>{c.clearRect(0,0,192,192);c.fillStyle="#f6f4ee";c.beginPath();c.arc(96,96,92,0,7);c.fill();
+        c.strokeStyle="#c81e1e";c.lineWidth=20;c.beginPath();c.arc(96,96,80,0,7);c.stroke();c.fillStyle="#14181d";c.font="900 82px Archivo, Arial";c.textAlign="center";c.textBaseline="middle";c.fillText("30",96,100);})},
+      watu:{w:1.1,h:1.1,tex:signTex13((c)=>{c.clearRect(0,0,192,192);c.fillStyle="#f6f4ee";c.strokeStyle="#c81e1e";c.lineWidth=14;
+        c.beginPath();c.moveTo(96,12);c.lineTo(182,168);c.lineTo(10,168);c.closePath();c.fill();c.stroke();c.fillStyle="#14181d";
+        c.beginPath();c.arc(96,72,11,0,7);c.fill();c.lineWidth=11;c.strokeStyle="#14181d";c.lineCap="round";
+        c.beginPath();c.moveTo(96,86);c.lineTo(90,122);c.moveTo(90,122);c.lineTo(72,152);c.moveTo(90,122);c.lineTo(112,148);
+        c.moveTo(94,96);c.lineTo(72,112);c.moveTo(94,96);c.lineTo(118,108);c.stroke();})},
+      daladala:{w:1.3,h:1.55,tex:signTex13((c,w,h)=>{c.fillStyle="#0c4a6e";c.fillRect(0,0,w,h);c.fillStyle="#f5d76e";c.fillRect(0,0,w,14);
+        c.fillStyle="#fff";c.textAlign="center";c.font="900 40px Archivo, Arial";c.fillText("DALADALA",w/2,72);c.font="900 30px Archivo, Arial";c.fillText("STENDI",w/2,112);
+        c.fillStyle="#f5d76e";c.font="800 24px Archivo, Arial";c.fillText("KARIAKOO · MWENGE",w/2,168);c.fillText("TEGETA · POSTA",w/2,202);},192,230)},
+      parking:{w:1.05,h:1.05,tex:signTex13((c,w,h)=>{c.fillStyle="#124a9e";c.fillRect(6,6,w-12,h-12);c.strokeStyle="#fff";c.lineWidth=6;c.strokeRect(14,14,w-28,h-28);
+        c.fillStyle="#fff";c.font="900 128px Archivo, Arial";c.textAlign="center";c.textBaseline="middle";c.fillText("P",96,104);})},
+    };
+    const placed: Record<string,[number,number,number][]> = {};
+    const putSign=(k:string,x:number,z:number,rot:number)=>{(placed[k]??=[]).push([x,z,rot]);};
+    for (const x of V_ROADS) for (const z of H_ROADS) {
+      putSign("simama",x+8.6,z+12.5,Math.PI); putSign("watu",x-8.6,z-13.5,0);
+    }
+    for (const x of [...V_ROADS,BOULEVARD_X]) { putSign("speed50",x+8.6,-88,Math.PI); putSign("speed30",x-8.6,34,0); putSign("daladala",x+8.8,88,-Math.PI/2); }
+    for (const z of H_ROADS) { putSign("speed50",-88,z-8.6,Math.PI/2); putSign("parking",34,z+8.6,-Math.PI/2); }
+    // direction boards at the big junctions
+    const boards13: [string,string,number,number,number][] = [
+      ["KARIAKOO  →","POSTA · PWANI · FERI",8.8,-13,Math.PI],["←  POSTA","BANDARI · KIVUKONI",-51,8.8,Math.PI/2],
+      ["PWANI  →","MSASANI · BAHARI",68.8,47,Math.PI],["←  MWANANYAMALA","MWENGE · TEGETA",-8.8,133,0],
+      ["UWANJA WA NDEGE  →","JNIA · PUGU",-111,-8.8,-Math.PI/2],["STESHENI  →","TRENI · SGR DODOMA",51,-68.8,Math.PI/2]];
+    for (const [t,sub,x,z,rot] of boards13) {
+      const tex=canvasTex(640,160,(c,w,h)=>{c.fillStyle="#0a5c36";c.fillRect(0,0,w,h);c.strokeStyle="#fff";c.lineWidth=6;c.strokeRect(8,8,w-16,h-16);
+        c.fillStyle="#fff";c.textAlign="center";c.font="900 54px Archivo, Arial";c.fillText(t,w/2,72);c.font="800 32px Archivo, Arial";c.fillStyle="#f5d76e";c.fillText(sub,w/2,126);});
+      const b=new THREE.Mesh(new THREE.PlaneGeometry(4.6,1.15),new THREE.MeshStandardMaterial({map:tex,side:THREE.DoubleSide,roughness:0.5}));
+      b.position.set(x,3.1,z); b.rotation.y=rot; b.castShadow=true; scene.add(b);
+      for (const o of [-1.7,1.7]) { const post=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,3.1,6),postMat13);
+        post.position.set(x+Math.cos(rot)*o,1.55,z-Math.sin(rot)*o); scene.add(post); }
+    }
+    const postGeo=new THREE.CylinderGeometry(0.045,0.045,2.9,6);
+    const allPosts=Object.values(placed).flat();
+    const posts=new THREE.InstancedMesh(postGeo,postMat13,allPosts.length);
+    { const M=new THREE.Matrix4(); allPosts.forEach(([x,z],i)=>{M.makeTranslation(x,1.45,z);posts.setMatrixAt(i,M);}); }
+    posts.castShadow=true; scene.add(posts);
+    for (const [k,spots] of Object.entries(placed)) {
+      const def=SIGNS13[k] as {tex:THREE.Texture,w:number,h:number};
+      const m=new THREE.InstancedMesh(new THREE.PlaneGeometry(def.w,def.h),
+        new THREE.MeshStandardMaterial({map:def.tex,transparent:true,side:THREE.DoubleSide,roughness:0.45,alphaTest:0.15}),spots.length);
+      const M=new THREE.Matrix4(),Q=new THREE.Quaternion(),E=new THREE.Euler(),V=new THREE.Vector3(),S=new THREE.Vector3(1,1,1);
+      spots.forEach(([x,z,rot],i)=>{E.set(0,rot,0);Q.setFromEuler(E);V.set(x,2.9,z);M.compose(V,Q,S);m.setMatrixAt(i,M);});
+      m.castShadow=true; scene.add(m);
+    }
+  }
 
   // ---------------- water, beach, bridge, island ----------------
   const waterTex = canvasTex(256, 256, (c, w, h) => {
@@ -1487,6 +1815,66 @@ export function createGame(
     buildingBoxCache11.set(key, g);
     return g;
   }
+
+  // One merged, vertex-coloured mesh per yard: fence, gate, path,
+  // hedges and garden beds. A house used to sit on bare dirt; now the
+  // plot reads like somebody lives there, for exactly one draw call
+  // that the distance culler drops when you're streets away.
+  const yardMat13 = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
+  function yardDetail13(x: number, z: number, w: number, d: number, face: "n"|"s"|"e"|"w", seed: number, garden: boolean) {
+    const P: number[] = [], N: number[] = [], C: number[] = [], I: number[] = [];
+    const col = new THREE.Color();
+    const box = (cx:number,cy:number,cz:number,sx:number,sy:number,sz:number,c:number) => {
+      col.setHex(c);
+      const faces: [number[],number[][]][] = [
+        [[1,0,0],[[1,-1,-1],[1,1,-1],[1,1,1],[1,-1,1]]],[[-1,0,0],[[-1,-1,1],[-1,1,1],[-1,1,-1],[-1,-1,-1]]],
+        [[0,1,0],[[-1,1,-1],[-1,1,1],[1,1,1],[1,1,-1]]],[[0,-1,0],[[-1,-1,1],[-1,-1,-1],[1,-1,-1],[1,-1,1]]],
+        [[0,0,1],[[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]]],[[0,0,-1],[[1,-1,-1],[-1,-1,-1],[-1,1,-1],[1,1,-1]]]];
+      for (const [n,q] of faces) { const b=P.length/3;
+        for (const v of q) { P.push(cx+(v[0]??0)*sx/2,cy+(v[1]??0)*sy/2,cz+(v[2]??0)*sz/2); N.push(n[0]??0,n[1]??0,n[2]??0); C.push(col.r,col.g,col.b); }
+        I.push(b,b+1,b+2,b,b+2,b+3); }
+    };
+    const r = mulberry(seed * 7919 + 13);
+    const along = face === "n" || face === "s" ? w : d;
+    const depth = face === "n" || face === "s" ? d : w;
+    // local frame: u across the front, v outward from the house centre
+    const put = (u:number,v:number,cy:number,su:number,sy:number,sv:number,c:number) => {
+      if (face==="s") box(x+u,cy,z+v,su,sy,sv,c);
+      else if (face==="n") box(x-u,cy,z-v,su,sy,sv,c);
+      else if (face==="e") box(x+v,cy,z-u,sv,sy,su,c);
+      else box(x-v,cy,z+u,sv,sy,su,c);
+    };
+    const fenceC = [0xd8d2c4,0xb8a888,0x8a6a4c,0xe6e0d2][seed%4] as number;
+    const hedge = [0x2e6b34,0x3a7a3a,0x245c2c][seed%3] as number;
+    if (garden) {
+      put(0, depth/2+0.7, 0.035, along+1.6, 0.07, 2.6, 0x55703c);          // front garden strip
+      for (let i=0;i<7;i++) { const u=(r()-0.5)*(along-1); if (Math.abs(u)<1.5) continue;
+        put(u, depth/2+0.5+r()*1.1, 0.28+r()*0.2, 0.7+r()*0.8, 0.55+r()*0.45, 0.7+r()*0.6, r()<0.22?[0xc22e5c,0xe8b13a,0xd94f30][seed%3] as number:hedge); }
+      // fence with a real gate gap where the path arrives
+      const fv = depth/2+1.9;
+      for (const sd of [-1,1]) {
+        const seg = (along+1.6)/2-1.35;
+        put(sd*(1.35+seg/2), fv, 0.55, seg, 0.09, 0.09, fenceC);
+        put(sd*(1.35+seg/2), fv, 1.02, seg, 0.09, 0.09, fenceC);
+        const n=Math.max(2,Math.floor(seg/1.15));
+        for (let i=0;i<=n;i++) put(sd*(1.35+seg*i/n), fv, 0.58, 0.13, 1.16, 0.13, fenceC);
+        put(sd*(along/2+0.8), depth/2+0.9, 0.55, 0.09, 0.09, 2.2, fenceC);
+        put(sd*(along/2+0.8), depth/2+0.9, 1.02, 0.09, 0.09, 2.2, fenceC);
+      }
+      for (const sd of [-1,1]) { put(sd*1.45, fv, 0.8, 0.34, 1.6, 0.34, 0xe2dccf); put(sd*1.45, fv, 1.68, 0.46, 0.16, 0.46, 0x9a4a34); }
+      put(0.68, fv, 0.72, 1.2, 1.15, 0.06, 0x2c3e4a);                       // steel gate, ajar side
+    }
+    // concrete path from gate to door, with a step
+    put(0, depth/2+0.95, 0.06, 1.7, 0.12, 2.2, 0xb9b2a4);
+    put(0, depth/2+0.12, 0.14, 2.1, 0.28, 0.55, 0xa89f90);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(P,3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(N,3));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(C,3));
+    g.setIndex(I);
+    const m = new THREE.Mesh(g, yardMat13); m.receiveShadow = true; m.castShadow = true;
+    scene.add(m);
+  }
   function building(x: number, z: number, w: number, d: number, h: number, style: string, opts: { shop?: "n" | "s" | "e" | "w"; pitched?: boolean; civic?: BuildingKind; civicName?: string; civicDir?: number } = {}) {
     const floors = Math.max(2, Math.round(h / 3.2));
     const cols = Math.max(4, Math.round(w / 2.7));
@@ -1501,13 +1889,55 @@ export function createGame(
     const mesh = new THREE.Mesh(buildingBox11(w, h, d), [side, roofMat]);
     mesh.position.set(x, h / 2, z); mesh.castShadow = true; mesh.receiveShadow = true;
     scene.add(mesh);
+    // 1.2: houses, shops and low blocks are real Kenney City Kit
+    // buildings, stretched to the exact footprint the doors, colliders
+    // and interiors already use — nothing enterable moved an inch, and
+    // the Kariakoo shopfront and sign below still sit on the street
+    // face. Towers keep their painted facades on purpose: a stretched
+    // low-poly block can't show thirty lit floors, and Lupin's towers can.
+    let model12: THREE.Group | null = null;
+    {
+      const seed = Math.abs(Math.round(x * 7 + z * 13));
+      const face13 = opts.civic ? ((opts.civicDir ?? 1) > 0 ? "s" : "n") : opts.shop ?? streetFace(x, z);
+      // 1.3: Quaternius textured buildings (CC0) with real balconies,
+      // columns, stairs, awnings and pitched roofs replace the stretched
+      // Kenney blocks Lupin called poor. The model is chosen by storey
+      // count and width, turned so its own door faces the street, and
+      // houses sit slightly inside their plot so the yard can exist.
+      // Tall blocks keep the painted Kariakoo facades, now drawn at
+      // double resolution so windows, laundry and AC units stay crisp.
+      const wide = (face13 === "n" || face13 === "s" ? w : d) > 15;
+      const low = ["qb-1gable","qb-1","qb-1round","qb-2gable","qb-2round","qb-2side"];
+      const mid = wide ? ["qb-2wide","qb-2wide2","qb-2double","qb-2center"]
+        : ["qb-2","qb-2b","qb-2balcony","qb-2center","qb-2columns","qb-2stairs","qb-2gable","qb-2slim"];
+      const upper = wide ? ["qb-4wide","qb-4widroof","qb-3balcony"]
+        : ["qb-3balcony","qb-3small","qb-3slim","qb-4","qb-4center"];
+      const key = h < 8.5 ? low[seed % low.length] as string
+        : h < 13 ? mid[seed % mid.length] as string
+        : h <= 20 ? upper[seed % upper.length] as string : "";
+      if (key) {
+        const house = !opts.shop && !opts.civic;
+        const fw = w * (house ? 0.88 : 0.98), fd = d * (house ? 0.86 : 0.96);
+        const fit: [number,number,number] = face13 === "e" || face13 === "w" ? [fd, h * 1.02, fw] : [fw, h * 1.02, fd];
+        model12 = cloneModel(key, { fit, receive: true });
+        if (model12) {
+          model12.position.set(x, 0, z);
+          model12.rotation.y = face13 === "s" ? 0 : face13 === "n" ? Math.PI : face13 === "e" ? Math.PI/2 : -Math.PI/2;
+          scene.add(model12);
+          mesh.visible = false;
+          yardDetail13(x, z, w, d, face13, seed, house && h < 14);
+        }
+      } else if (h > 20) {
+        yardDetail13(x, z, w, d, face13, seed, false);
+      }
+    }
     colliders.push({ x, z, hw: w / 2, hd: d / 2 });
-    if (opts.pitched) {
+    if (opts.pitched && !model12) {
       const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.74, 3.2, 4),
         rng() < 0.45 ? roofRed : rng() < 0.6 ? roofIron11 : roofIronRed11);
       roof.rotation.y = Math.PI / 4; roof.scale.set(w / Math.max(w, d), 1, d / Math.max(w, d));
       roof.position.set(x, h + 1.6, z); roof.castShadow = true; scene.add(roof);
-    } else {
+    } else if (!model12) {
       // parapet + rooftop clutter
       const par = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 0.7, d + 0.4),
         new THREE.MeshStandardMaterial({ color: 0x8a857c, roughness: 0.95 }));
@@ -1741,7 +2171,6 @@ export function createGame(
       colliders.push({ x: 30 + dx, z: 8.2, hw: 0.3, hd: 0.3 });
     }
   }
-
   // ---------------- vegetation & street furniture (instanced) ----------------
   const palmSpots: { x: number; z: number; s: number; lean: number; rot: number }[] = [];
   for (let z = -168; z <= 168; z += 14) {
@@ -1811,7 +2240,14 @@ export function createGame(
       if (Math.abs(p.x - BOULEVARD_X) > 2) colliders.push({ x: p.x, z: p.z, hw: 0.3, hd: 0.3 });
     });
     trunks.castShadow = true; fronds.castShadow = true;
-    scene.add(trunks, fronds, coconuts);
+    if (hasModel("nat-tree-palm")) {
+      // real Nature Kit palms; the distance culler only draws the near ones
+      cleanPalms.forEach((p, i) => {
+        const m = cloneModel(["nat-tree-palm", "nat-tree-palmbend", "nat-tree-palmdetailedtall", "nat-tree-palmshort"][i % 4] as string,
+          { height: 8.6 * p.s, receive: true });
+        if (m) { m.position.set(p.x, 0, p.z); m.rotation.set(p.lean * 0.5, p.rot, 0); scene.add(m); }
+      });
+    } else scene.add(trunks, fronds, coconuts);
   }
   // shade trees in park / square / streets
   {
@@ -1845,7 +2281,17 @@ export function createGame(
       colliders.push({ x: s.x, z: s.z, hw: 0.35, hd: 0.35 });
     });
     trunks.castShadow = true; canopies.castShadow = true;
-    scene.add(trunks, canopies);
+    if (hasModel("nat-tree-oak")) {
+      spots.forEach((sp, i) => {
+        const m = cloneModel(["nat-tree-oak", "nat-tree-detailed", "nat-tree-fat", "nat-tree-plateau"][i % 4] as string,
+          { height: 8.2 * sp.s, receive: true });
+        if (m) { m.position.set(sp.x, 0, sp.z); m.rotation.y = i * 2.4; scene.add(m); }
+        if (i % 3 === 0) {
+          const bush = cloneModel("nat-plant-bushlarge", { height: 1.3 });
+          if (bush) { bush.position.set(sp.x + 2.2, 0, sp.z + 1.4); scene.add(bush); }
+        }
+      });
+    } else scene.add(trunks, canopies);
   }
 
   // street lights
@@ -1875,11 +2321,41 @@ export function createGame(
       poles.setMatrixAt(i, m4); arms.setMatrixAt(i, m4); heads.setMatrixAt(i, m4);
     });
     poles.castShadow = true;
-    scene.add(poles, arms, heads);
+    if (hasModel("road-light-curved")) {
+      for (const sp of spots) {
+        const m = cloneModel("road-light-curved", { height: 7.2 });
+        if (m) { m.position.set(sp.x, 0, sp.z); m.rotation.y = sp.rot; scene.add(m); }
+      }
+      scene.add(heads);   // the lamp glass still lights up at dusk
+    } else scene.add(poles, arms, heads);
     // 1.1: lamps are steel, not holograms
     for (const sp of spots) colliders.push({ x: sp.x, z: sp.z, hw: 0.16, hd: 0.16 });
   }
 
+  // 1.2: real dumpsters behind the shops, rocks where the coast breaks
+  {
+    let di = 0;
+    for (const x of V_ROADS) for (let z = -150; z <= 150; z += 37) {
+      if (H_ROADS.some((r) => Math.abs(r - z) < 12)) continue;
+      const m = cloneModel("road-dumpster", { height: 1.35, receive: true, variant: di % 4, kind: "car" });
+      if (!m) break;
+      const px = x + (di % 2 ? 9.6 : -9.6);
+      m.position.set(px, 0, z + (di % 5)); m.rotation.y = (di % 4) * 0.4;
+      scene.add(m); colliders.push({ x: px, z: z + (di % 5), hw: 1.1, hd: 0.7 }); di++;
+    }
+    for (let i = 0; i < 26; i++) {
+      const m = cloneModel("nat-rock-largea", { height: 1.2 + (i % 5) * 0.55, receive: true });
+      if (!m) break;
+      m.position.set(128 + (i % 3) * 6 + Math.sin(i * 7.3) * 4, -0.3, -190 + i * 15.5);
+      m.rotation.y = i * 2.1; scene.add(m);
+    }
+  }
+  {
+    const gt = cloneModel("car-garbage-truck", { fit: [2.5, 3.1, 7.4], receive: true });
+    if (gt) { gt.position.set(88, 0, 128); gt.rotation.y = 0.2; scene.add(gt); colliders.push({ x: 88, z: 128, hw: 1.4, hd: 3.7 }); }
+    const tr = cloneModel("car-tractor", { fit: [2.2, 2.7, 4.6], receive: true });
+    if (tr) { tr.position.set(-724, 0, 404); tr.rotation.y = 1.1; scene.add(tr); }
+  }
   // traffic lights (they cycle for real)
   interface TLight { mats: THREE.MeshStandardMaterial[]; ns: boolean }
   const trafficLights: TLight[] = [];
@@ -2033,7 +2509,51 @@ export function createGame(
       cabin: [[1.0, 0.98], [0.35, 1.5], [-1.2, 1.54], [-1.95, 1.06]],
       cabinW: 1.6, wheelR: 0.33, wheelZ: [1.35, -1.35],
     },
+    wagon: {   // the family estate every mtaa knows
+      name: "Familia Wagon", len: 4.85, width: 1.86, maxSpeed: 40, accel: 11, grip: 7.2, enginePitch: 0.95,
+      body: [[2.42, 0.3], [2.45, 0.74], [2.15, 0.9], [1.1, 1.0], [-2.35, 1.08], [-2.45, 0.95], [-2.45, 0.35], [-2.15, 0.26]],
+      cabin: [[1.15, 0.98], [0.5, 1.5], [-1.9, 1.54], [-2.35, 1.08]],
+      cabinW: 1.68, wheelR: 0.35, wheelZ: [1.6, -1.6],
+    },
+    minivan: { // private van, school-run and biashara workhorse
+      name: "Mji Minivan", len: 4.9, width: 1.95, maxSpeed: 37, accel: 10, grip: 6.8, enginePitch: 0.88,
+      body: [[2.45, 0.34], [2.48, 1.0], [2.2, 1.2], [1.2, 1.3], [-2.4, 1.34], [-2.48, 1.1], [-2.48, 0.38], [-2.2, 0.3]],
+      cabin: [[1.45, 1.24], [0.9, 1.94], [-2.2, 1.96], [-2.42, 1.34]],
+      cabinW: 1.8, wheelR: 0.38, wheelZ: [1.65, -1.65],
+    },
   };
+
+  // 1.2: real Kenney Car Kit bodies on the game's own vehicles. The
+  // physics, damage, fuel, lights and Tanzanian signage never changed;
+  // the model brings its own wheels, which the steering code now drives.
+  // The bajaj stays hand-built on purpose: no CC0 pack on earth ships a
+  // Tanzanian bajaj, and faking one with a van would lose the city.
+  function applyVehicle12(v: Vehicle, key: string, height: number, paint?: number, width?: number) {
+    const old = v.group.userData.model12 as THREE.Group | undefined;
+    if (old) v.group.remove(old);
+    const model = cloneModel(key, { fit: [width ?? v.radius * 1.72, height, v.len], paint, receive: true });
+    if (!model) return v;
+    const keepMats = new Set<THREE.Material>([...v.headMats, ...v.tailMats]);
+    v.group.traverse((n) => {
+      if (n instanceof THREE.Mesh && !keepMats.has(n.material as THREE.Material)) { n.visible = false; n.castShadow = false; }
+    });
+    v.group.add(model);
+    v.group.userData.model12 = model;
+    const w = modelWheels(model);
+    if (w.length) v.wheels = w;
+    return v;
+  }
+  function signPlane12(text: string, sub: string, bg: string, fg: string, w: number, h: number) {
+    const tex = canvasTex(1024, 192, (c, W, H) => {
+      c.fillStyle = bg; c.fillRect(0, 0, W, H);
+      c.fillStyle = "#f5d76e"; c.fillRect(0, 0, W, 12); c.fillRect(0, H - 12, W, 12);
+      c.fillStyle = fg; c.textAlign = "center"; c.textBaseline = "middle";
+      c.font = "900 78px Archivo, Arial"; c.fillText(text, W / 2, sub ? H / 2 - 26 : H / 2);
+      if (sub) { c.font = "800 38px Archivo, Arial"; c.fillText(sub, W / 2, H / 2 + 52); }
+    });
+    return new THREE.Mesh(new THREE.PlaneGeometry(w, h),
+      new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45 }));
+  }
   function makeCar(kind: string, color: number): Vehicle {
     const spec = SPECS[kind] as CarSpec;
     const g = new THREE.Group();
@@ -2138,12 +2658,26 @@ export function createGame(
       arch.position.set(sx * (spec.width / 2 + 0.005), spec.wheelR + 0.02, wz);
       arch.rotation.y = sx * Math.PI / 2; g.add(arch);
     }
-    return {
+    const v: Vehicle = {
       group: g, name: spec.name, heading: 0, vx: 0, vz: 0, wheels, steerVis: 0,
       len: spec.len, radius: spec.width * 0.62, maxSpeed: spec.maxSpeed, accel: spec.accel,
       grip: spec.grip, damage: 0, headMats, tailMats,
       hood: new THREE.Vector3(0, 0.95, spec.len / 2 - 0.7), enginePitch: spec.enginePitch, isBike: false, kind6: kind, paintMat: paint,
     };
+    const BODY12: Record<string, [string, number]> = {
+      sports: ["rcar-sport", 1.34],
+      sedan: [[ "rcar-sedan","rcar-sedan2","rcar-luxury","rcar-sedan","rcar-sedan2"][Math.floor(rng()*5)] as string, 1.56],
+      suv: [rng() < 0.5 ? "rcar-suv" : "rcar-suv2", 1.86],
+      pickup: ["rcar-pickup", 1.92], hatch: ["rcar-hatch", 1.58],
+      wagon: ["rcar-wagon", 1.62], minivan: ["rcar-minivan", 1.98],
+    };
+    const body = BODY12[kind];
+    if (body) {
+      const taxi = kind === "sedan" && rng() < 0.16;
+      applyVehicle12(v, taxi ? "rcar-taxi" : body[0], body[1], undefined, spec.width * 1.02); void color;
+      if (taxi) v.name = "Teksi ya Kariakoo";
+    }
+    return v;
   }
   function makeDaladala(): Vehicle {
     const g = new THREE.Group();
@@ -2209,11 +2743,19 @@ export function createGame(
       wheels.push({ m: pivot, front: wi === 0 });
       (pivot as THREE.Group & { userData: { spin?: THREE.Object3D } }).userData.spin = wm;
     }
-    return {
+    const v: Vehicle = {
       group: g, name: "Daladala", heading: 0, vx: 0, vz: 0, wheels, steerVis: 0,
       len: 6.4, radius: 1.35, maxSpeed: 30, accel: 8, grip: 6, damage: 0, headMats, tailMats,
       hood: new THREE.Vector3(0, 1.2, 2.8), enginePitch: 0.7, isBike: false, kind6: "daladala",
     };
+    applyVehicle12(v, "rcar-minivan", 2.42, undefined, 2.2);
+    for (const sx of [-1, 1]) {   // the route board makes it a daladala, not a van
+      const board = signPlane12("KARIAKOO — MWENGE — TEGETA", "DALADALA  •  NAULI TZS 700", "#0c4a6e", "#ffffff", 4.6, 0.86);
+      board.position.set(sx * 1.14, 1.72, -0.2); board.rotation.y = sx * Math.PI / 2;
+      if (sx < 0) board.scale.x = -1;
+      g.add(board);
+    }
+    return v;
   }
   function makeBajaj(color: number): Vehicle {
     const g = new THREE.Group();
@@ -2320,12 +2862,77 @@ export function createGame(
     const rw = wheel(0.34, 0.13, "spoke"); rp.add(rw); g.add(rp);
     wheels.push({ m: rp, front: false });
     (rp as THREE.Group & { userData: { spin?: THREE.Object3D } }).userData.spin = rw;
-    return {
+    const v: Vehicle = {
       group: g, name: "Boda Boda", heading: 0, vx: 0, vz: 0, wheels, steerVis: 0,
       len: 2.1, radius: 0.55, maxSpeed: 40, accel: 16, grip: 9.5, damage: 0, headMats, tailMats,
       hood: new THREE.Vector3(0, 0.8, 0.4), enginePitch: 2.1, isBike: true, kind6: "boda", paintMat: paint,
     };
+    // 1.2: a real downloaded motorcycle (AliceCassie, CC0), repainted
+    // from its purple into proper boda colours. The lamp still lights.
+    const moto = cloneModel("veh-motorcycle", { fit: [0.78, 1.18, 2.15] });
+    if (moto) {
+      g.traverse((n) => { if (n instanceof THREE.Mesh && n.material !== hm && n.material !== tm) { n.visible = false; n.castShadow = false; } });
+      moto.traverse((n) => {
+        if (n instanceof THREE.Mesh) {
+          const mats = Array.isArray(n.material) ? n.material : [n.material];
+          n.material = mats.map((m) => {
+            const c = m.clone() as THREE.MeshStandardMaterial;
+            if (/light/i.test(m.name)) c.color = new THREE.Color(color);
+            else if (/dark/i.test(m.name)) c.color = new THREE.Color(0x1c1e22);
+            return c;
+          });
+          if (!Array.isArray(n.material) || n.material.length === 1) n.material = (n.material as THREE.Material[])[0] as THREE.Material;
+        }
+      });
+      g.add(moto);
+    }
+    return v;
   }
+  // 1.2: Lupin asked for everything with wheels — bicycle, mountain
+  // bike, skateboard, proper buses. Real downloaded models, riding on
+  // the same vehicle physics as the boda, so leaning, collisions and
+  // the camera already know them.
+  function modelVehicle12(name: string, key: string, fit: [number, number, number],
+    o: { len: number; radius: number; maxSpeed: number; accel: number; grip: number; pitch: number; bike?: boolean; rotY?: number; kind: string }): Vehicle {
+    const g = new THREE.Group();
+    const hm = new THREE.MeshStandardMaterial({ color: 0xdfe9ee, emissive: 0xfff3cf, emissiveIntensity: 0.1 });
+    const tm = new THREE.MeshStandardMaterial({ color: 0x5c0f0c, emissive: 0xff2214, emissiveIntensity: 0.3 });
+    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.08, 10), hm);
+    head.rotation.x = Math.PI / 2; head.position.set(0, o.bike ? 0.95 : 0.85, o.len / 2 - 0.05); g.add(head);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 0.06), tm);
+    tail.position.set(0, o.bike ? 0.72 : 0.95, -o.len / 2 + 0.03); g.add(tail);
+    const m = cloneModel(key, { fit, receive: true });
+    if (m) { if (o.rotY) m.rotation.y = o.rotY; g.add(m); }
+    const wheels: Vehicle["wheels"] = [];
+    if (m) for (const n of ["FrontWheel_Cylinder.002", "BackWheel_Cylinder.001", "FrontWheels_Cylinder.006", "BackWheels_Cylinder.007"]) {
+      const node = m.getObjectByName(n);
+      if (node) {
+        const pivot = new THREE.Group();
+        const c = new THREE.Box3().setFromObject(node).getCenter(new THREE.Vector3());
+        m.worldToLocal(c);
+        pivot.position.copy(c); m.add(pivot); pivot.attach(node);
+        pivot.userData.spin = node;
+        wheels.push({ m: pivot, front: n.startsWith("Front") });
+      }
+    }
+    return {
+      group: g, name, heading: 0, vx: 0, vz: 0, wheels, steerVis: 0,
+      len: o.len, radius: o.radius, maxSpeed: o.maxSpeed, accel: o.accel, grip: o.grip,
+      damage: 0, headMats: [hm], tailMats: [tm],
+      hood: new THREE.Vector3(0, 0.8, o.len / 2 - 0.6), enginePitch: o.pitch,
+      isBike: !!o.bike, kind6: o.kind,
+    };
+  }
+  const makeBicycle12 = () => modelVehicle12("Baiskeli", "veh-bicycle", [0.62, 1.18, 1.9],
+    { len: 1.9, radius: 0.42, maxSpeed: 11, accel: 5.5, grip: 8, pitch: 2.6, bike: true, kind: "bicycle" });
+  const makeMountain12 = () => modelVehicle12("Baiskeli ya Milima", "veh-mountainbike", [0.66, 1.22, 1.95],
+    { len: 1.95, radius: 0.44, maxSpeed: 14, accel: 7, grip: 10.5, pitch: 2.4, bike: true, kind: "mountain" });
+  const makeSkate12 = () => modelVehicle12("Skateboard", "veh-skateboard", [0.34, 0.16, 0.85],
+    { len: 0.9, radius: 0.34, maxSpeed: 9, accel: 6, grip: 7, pitch: 3, bike: true, kind: "skate" });
+  const makeBus12 = () => modelVehicle12("Basi la Mjini", "veh-bus", [10.6, 3.15, 2.55],
+    { len: 10.6, radius: 1.5, maxSpeed: 24, accel: 5.2, grip: 6.5, pitch: 0.55, rotY: Math.PI / 2, kind: "bus" });
+  const makeSchoolBus12 = () => modelVehicle12("Basi la Shule", "veh-schoolbus", [10.2, 3.1, 2.55],
+    { len: 10.2, radius: 1.5, maxSpeed: 22, accel: 4.8, grip: 6.5, pitch: 0.5, rotY: Math.PI / 2, kind: "bus" });
 
   const CAR_COLORS = [0xc2202e, 0xf0ece2, 0x1c1e22, 0x2e6fc2, 0xc0c6cc, 0x0e7c86, 0xe3b34c, 0x5b2d8e, 0x2e9e6b, 0xd96a2c, 0x707880, 0x7c1d2e];
   function place(v: Vehicle, x: number, z: number, heading: number) {
@@ -2341,9 +2948,551 @@ export function createGame(
   place(makeBajaj(0xe8b13a), 24, 6.2, Math.PI / 2);
   place(makeBajaj(0x1e9e50), 36, 6.2, Math.PI / 2);
   place(makeCar("suv", 0xf0ece2), 196, BRIDGE_Z + 8, 1.2);
+  place(makeBicycle12(), 96, 14, 0.6);
+  place(makeMountain12(), 94, 20, -0.4);
+  place(makeSkate12(), 92, 11, 1.2);
+  place(makeBus12(), 14, 44, 0);
+  place(makeSchoolBus12(), -24, -44, Math.PI);
+  // the skate corner by the boulevard: ramps and a rail, real models
+  for (const [key, x, z, hgt, rot] of [
+    ["skate-ramp", 88, 4, 1.1, 0.4], ["skate-ramp", 84, 9, 1.1, 2.2],
+    ["skate-halfpipe", 86, -4, 2.2, 0], ["skate-rail", 90, 0, 0.55, 0.9],
+  ] as const) {
+    const m = cloneModel(key, { height: hgt, receive: true });
+    if (m) { m.position.set(x, 0, z); m.rotation.y = rot; scene.add(m); }
+  }
+  // ---- 1.2 city life: benches, bins, fountain, market carts, a
+  // construction corner, solar + wind, telecom dish, beach festival,
+  // flowers — every one a real downloaded CC0 model, placed where
+  // Tanzanian life would put it. Workers and farm animals below.
+  const workers12: { fig: Figure; pose: Pose; phase: number; x: number; z: number }[] = [];
+  const farm12: { actor: ModelActor; x: number; z: number; tx: number; tz: number; t: number; home: [number, number] }[] = [];
+  {
+    const put = (key: string, x: number, z: number, h: number, rot = 0, col = 0) => {
+      const m = cloneModel(key, { height: h, receive: true });
+      if (!m) return null;
+      m.position.set(x, 0, z); m.rotation.y = rot; scene.add(m);
+      if (col > 0) colliders.push({ x, z, hw: col, hd: col });
+      return m;
+    };
+    // boulevard benches facing the sea + bins between them
+    for (let z = -105; z <= 105; z += 26) {
+      if (H_ROADS.some((r) => Math.abs(r - z) < 9)) continue;
+      put("prop-bench", 100.6, z, 0.95, -Math.PI / 2, 0.9);
+      put("prop-trashcan", 100.6, z + 3.2, 0.85, z, 0.35);
+    }
+    // Bustani park + Garden Square: fountain heart, benches, flowers
+    put("prop-fountain", 30, -90, 2.7, 0.4, 2.6);
+    for (const [x, z, r] of [[24, -90, Math.PI / 2], [36, -90, -Math.PI / 2], [30, -96, 0], [30, -84, Math.PI]] as const)
+      put("prop-bench", x, z, 0.95, r, 0.9);
+    for (let i = 0; i < 26; i++) {
+      const inPark = i < 14;
+      const x = inPark ? -108 + (i * 37) % 42 : 14 + (i * 23) % 34;
+      const z = inPark ? 70 + (i * 29) % 40 : -106 + (i * 31) % 32;
+      put(i % 3 === 0 ? "nat-flowers" : i % 3 === 1 ? "nat-flower-red" : "nat-flower-purple",
+        x, z, 0.55 + (i % 4) * 0.12, i * 1.7);
+    }
+    for (let i = 0; i < 6; i++) put("nat-mushrooms", -104 + i * 7.5, 108 - (i % 3) * 4, 0.5, i * 2.3);
+    put("prop-obelisk", -90, 90, 6.5, 0.3, 1.1);   // uhuru monument in the park
+    // Kariakoo market life: carts, baskets, clay pots, a shopping cart
+    put("prop-cart", 16, 20, 1.5, 0.7, 0.9); put("prop-cart", 44, 38, 1.5, -2.1, 0.9);
+    put("prop-cart", 30, 14.5, 1.5, 3.0, 0.9);
+    for (const [x, z] of [[20, 30], [38, 24], [26, 44], [46, 16]] as const) {
+      put("prop-basket", x, z, 0.55, x); put("prop-pot", x + 1.1, z + 0.4, 0.8, z, 0.4);
+    }
+    put("prop-shopcart", 52.5, 30, 1.05, 0.5, 0.5);
+    put("prop-trashcan", 12, 48, 0.85, 1, 0.35); put("prop-trashcan", 48, 12, 0.85, 2, 0.35);
+    // roadworks on Bibi Titi: barriers, loader, workbench + tools, crew
+    for (let i = 0; i < 5; i++) put("prop-barrier", 66.5, -26 + i * 2.6, 1.05, Math.PI / 2, 0.5);
+    put("veh-loader", 72, -18, 3.0, -0.7, 1.8);
+    put("prop-workbench", 69.5, -13, 1.05, 0.4, 0.8);
+    put("tool-hammer", 69.2, -12.6, 0.34, 1.2); put("tool-shovel", 70.4, -13.6, 1.15, 0.3);
+    put("tool-pickaxe", 68.8, -14.2, 0.95, 2.2);
+    put("ind-tank", 74, -26, 2.6, 0.2, 1.2);
+    // Bandari port: the big crane earns its keep
+    put("ind-crane", 96, 150, 17, 0.5, 2.2);
+    put("prop-barrier", 84, 140, 1.05, 0, 0.5); put("prop-barrier", 86.6, 140, 1.05, 0, 0.5);
+    // Coco Beach festival corner: tents, speakers, benches
+    put("prop-tent", 124, -42, 2.6, 0.8, 1.6); put("prop-tent", 129, -16, 2.6, -0.5, 1.6);
+    put("prop-speaker", 120.5, -29, 1.5, -1.2, 0.45); put("prop-speaker", 122.5, -26.5, 1.5, -1.4, 0.45);
+    put("prop-bench", 118, -34, 0.95, -Math.PI / 2, 0.9);
+    // highway billboard with a real welcome
+    {
+      const bb = put("prop-billboard", 99, 74, 7.5, -Math.PI / 2, 0.7);
+      if (bb) {
+        const tex = canvasTex(512, 256, (c, w, h) => {
+          const g = c.createLinearGradient(0, 0, w, h);
+          g.addColorStop(0, "#0a3d2e"); g.addColorStop(0.6, "#0e5c46"); g.addColorStop(1, "#0a4a63");
+          c.fillStyle = g; c.fillRect(0, 0, w, h);
+          c.fillStyle = "#fcd116"; c.font = "900 54px Archivo, Arial"; c.textAlign = "center";
+          c.fillText("KARIBU", w / 2, 92);
+          c.fillStyle = "#ffffff"; c.font = "900 64px Archivo, Arial";
+          c.fillText("BONGO CITY", w / 2, 162);
+          c.font = "800 25px Archivo, Arial"; c.fillStyle = "#aee2f2";
+          c.fillText("Kariakoo · Pwani · Mwanza — kila mlango unafunguka", w / 2, 208);
+          c.fillStyle = "#1eb53a"; c.fillRect(0, h - 16, w / 3, 16);
+          c.fillStyle = "#fcd116"; c.fillRect(w / 3, h - 16, w / 3, 16);
+          c.fillStyle = "#00a3dd"; c.fillRect((w / 3) * 2, h - 16, w / 3, 16);
+        });
+        const board = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 3.8),
+          new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.35, roughness: 0.6 }));
+        board.position.set(98.2, 5.6, 74); board.rotation.y = -Math.PI / 2; scene.add(board);
+      }
+    }
+    // telecom dish watching over Morogoro, solar at Kibaha, wind at Dodoma
+    put("ind-dish", -676, 44, 5.5, 2.4, 1.6);
+    for (let i = 0; i < 4; i++) put("ind-solar", -428 + (i % 2) * 16, 92 + Math.floor(i / 2) * 15, 2.4, 0.35, 2.4);
+    for (let i = 0; i < 3; i++) put("ind-windmill", -1086 + i * 42, -228 + (i % 2) * 26, 21, i * 0.9, 1.4);
+    // People arrive a tick later: makeFigure's wardrobe helpers live
+    // further down createGame, and calling it here crashed the start.
+    setTimeout(() => {
+    // ---- workers: real people doing real jobs, animated ----
+    const worker = (x: number, z: number, face: number, pose: Pose, top: number, female = false) => {
+      const fig = makeFigure("civ", { top, female, kanga: -1 });
+      fig.group.position.set(x, 0, z); fig.group.rotation.y = face;
+      scene.add(fig.group);
+      workers12.push({ fig, pose, phase: R() * 6.28, x, z });
+    };
+    worker(70.5, -16.5, 2.6, "sell", 0xe86a17);        // roadworks crew
+    worker(68.2, -20, -0.8, "crouch", 0xe8b13a);
+    worker(73.5, -22, 3.4, "talk", 0x2e6fc2);
+    worker(93, 146, 0.8, "talk", 0x1e9e50);            // port hands
+    worker(99, 154, -2.2, "sell", 0xc2202e);
+    worker(17.5, 21.5, 2.4, "sell", 0xe05c9a, true);   // market traders
+    worker(42.5, 36.5, -0.6, "haggle", 0x7a3fa0, true);
+    worker(121.5, -27.5, -1.3, "dance", 0xfcd116);     // beach DJ corner
+    worker(-514, 192, 0.6, "sell", 0x3d7a2e);          // Msolwa farm hands
+    worker(-508, 200, 2.8, "crouch", 0x8a5a2e, true);
+    worker(-424, 96, 1.2, "talk", 0x38b6d8);           // solar technician
+    // ---- farm animals at Bibi Tatu's shamba, wandering their pen ----
+    const farmAnimal = (key: string, x: number, z: number, h: number) => {
+      const actor = makeModelActor(key, { height: h, receive: true });
+      if (!actor) return;
+      actor.group.position.set(x, 0, z); scene.add(actor.group);
+      actor.play("idle", 1);
+      farm12.push({ actor, x, z, tx: x, tz: z, t: RI(2, 7), home: [x, z] });
+    };
+    farmAnimal("ani-animal-cow", -516, 196, 1.65);
+    farmAnimal("ani-animal-cow", -510, 190, 1.55);
+    farmAnimal("ani-animal-pig", -513, 203, 0.85);
+    farmAnimal("ani-animal-pig", -506, 197, 0.8);
+    farmAnimal("ani-animal-pig", -519, 201, 0.75);
+    }, 0);
+  }
+  function updateExtras12(dt: number) {
+    updateBlood12(dt);
+    // the other lives keep living
+    for (const c of CHARS12) {
+      const rec = charFigs12.get(c.id);
+      if (!rec) continue;
+      const active = s12.char === c.id;
+      rec.fig.group.visible = !active;
+      if (active) continue;
+      const d = Math.hypot(rec.x - state.x, rec.z - state.z);
+      if (hangout12?.id === c.id) {
+        hangout12.t -= dt;
+        const tx = state.x - Math.sin(state.heading) * 1.6, tz = state.z - Math.cos(state.heading) * 1.6;
+        const dd = Math.hypot(tx - rec.x, tz - rec.z);
+        if (dd > 1.2) {
+          const sp = Math.min(dd, 4.6 * dt);
+          rec.x += (tx - rec.x) / dd * sp; rec.z += (tz - rec.z) / dd * sp;
+          rec.fig.group.rotation.y = Math.atan2(tx - rec.x, tz - rec.z);
+          animateFig(rec.fig, performance.now() / 1000, dd > 3 ? 1 : 0.55, "walk", performance.now() / 1000, false);
+        } else animateFig(rec.fig, performance.now() / 1000, 0, "talk", performance.now() / 1000, false);
+        rec.fig.group.position.set(rec.x, 0, rec.z);
+        if (hangout12.t <= 0) {
+          hangout12 = null;
+          speakAs(c.id, "That was good. Same time next week — and you are buying the pilau.", "", false);
+          onToast(`${c.name} ameondoka — urafiki umekua.`);
+        }
+        continue;
+      }
+      if (d > 150) {
+        const spot = charSpotNow12(c.id);
+        rec.x = spot.x; rec.z = spot.z; rec.pose = spot.pose;
+        rec.fig.group.position.set(rec.x, 0, rec.z);
+      } else if (d < 95) {
+        animateFig(rec.fig, performance.now() / 1000 + rec.x, 0, rec.pose, performance.now() / 1000 + rec.z, false);
+      }
+    }
+    if (prevTime12 >= 0 && state.time < prevTime12 - 12) dailyEconomy12();
+    prevTime12 = state.time;
+    if (!s12.millionToast && state.cash + life.bank >= 1000000) {
+      s12.millionToast = true;
+      onToast("TZS 1,000,000 — milioni halisi, iliyopatikana kwa kazi. Kariakoo inakuheshimu, tajiri mdogo.");
+      audio.cash();
+    }
+    if (regionJob12 && Math.hypot(regionJob12.x - state.x, regionJob12.z - state.z) < 3.2) {
+      const t = regionJob12.town; regionJob12 = null;
+      state.cash += t.pay; audio.cash();
+      onToast(`Kazi ya ${t.region} imekamilika — TZS ${t.pay.toLocaleString("en-US")}. Asante, Baraka!`);
+      clearObjective();
+    }
+    for (const w of workers12) {
+      if (Math.hypot(w.x - state.x, w.z - state.z) > 95) continue;
+      animateFig(w.fig, w.phase, 0, w.pose, elapsed + w.phase, false);
+    }
+    for (const a of farm12) {
+      if (Math.hypot(a.x - state.x, a.z - state.z) > 130) continue;
+      a.t -= dt;
+      const dx = a.tx - a.x, dz = a.tz - a.z, d = Math.hypot(dx, dz);
+      if (d > 0.4) {
+        const sp = 0.55 * dt;
+        a.x += (dx / d) * sp; a.z += (dz / d) * sp;
+        a.actor.group.rotation.y = Math.atan2(dx, dz);
+        a.actor.play("walk", 0.8);
+      } else {
+        a.actor.play(a.t > 2.2 ? "eat" : "idle", 1);
+        if (a.t <= 0) {
+          a.tx = a.home[0] + RI(-6, 6); a.tz = a.home[1] + RI(-5, 5); a.t = RI(4, 10);
+        }
+      }
+      a.actor.group.position.set(a.x, 0, a.z);
+      a.actor.update(dt);
+    }
+  }
+
+  // ---- 1.2: every region of Tanzania, a real town in each ----
+  // Positions follow the real country: coast east, lake north-west,
+  // Kilimanjaro north-east, highlands south-west, Zanzibar offshore.
+  const ROADS12: [string, string][] = [
+    ["tanga", "moshi"], ["moshi", "babati"], ["babati", "singida"], ["singida", "tabora"],
+    ["tabora", "shinyanga"], ["shinyanga", "bariadi"], ["bariadi", "musoma"], ["shinyanga", "geita"],
+    ["geita", "bukoba"], ["tabora", "kigoma"], ["kigoma", "mpanda"], ["mpanda", "sumbawanga"],
+    ["sumbawanga", "songwe"], ["songwe", "mbeya"], ["mbeya", "njombe"], ["njombe", "iringa"],
+    ["njombe", "songea"], ["songea", "lindi"], ["lindi", "mtwara"], ["iringa", "mbeya"],
+  ];
+  let regionJob12: { town: Town12; x: number; z: number } | null = null;
+  {
+    const groundCol: Record<Town12["biome"], number> = {
+      coast: 0xcbb483, highland: 0x5c7a40, savanna: 0xa8905e, lake: 0x7a8a54, island: 0xd8c490,
+    };
+    const treeKey: Record<Town12["biome"], string> = {
+      coast: "nat-tree-palm", highland: "nat-tree-oak", savanna: "nat-tree-plateau",
+      lake: "nat-tree-detailed", island: "nat-tree-palmbend",
+    };
+    const houseKeys = ["qb-1gable","qb-1round","qb-1","qb-2gable","qb-2","qb-2balcony","qb-2side","qb-2stairs"];
+    const townById = new Map(TOWNS12.map((t) => [t.id, t]));
+    // connecting roads you can actually drive
+    const roadMat = new THREE.MeshStandardMaterial({ color: 0x3a4046, roughness: 0.95 });
+    const dirtMat = new THREE.MeshStandardMaterial({ color: 0x8a6a44, roughness: 1 });
+    const highwayTex13 = roadTexture(2); highwayTex13.wrapS = highwayTex13.wrapT = THREE.RepeatWrapping;
+    const dirtTex13 = canvasTex(256,256,(c,w,h)=>drawDirt(c,w,h,mulberryR(808),"#9a774e"));
+    dirtTex13.wrapS = dirtTex13.wrapT = THREE.RepeatWrapping;
+    const roadStrip = (ax: number, az: number, bx: number, bz: number, mat: THREE.Material) => {
+      const len = Math.hypot(bx - ax, bz - az);
+      const tex13 = (mat === dirtMat ? dirtTex13 : highwayTex13).clone();
+      tex13.needsUpdate = true; tex13.repeat.set(1, len/15);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(9, len),
+        new THREE.MeshStandardMaterial({ map: tex13, roughness: 0.96 }));
+      m.rotation.x = -Math.PI / 2;
+      m.rotation.z = Math.atan2(bx - ax, bz - az);
+      m.position.set((ax + bx) / 2, 0.04, (az + bz) / 2);
+      m.receiveShadow = true; scene.add(m);
+    };
+    for (const [a, b] of ROADS12) {
+      const ta = townById.get(a) as Town12, tb = townById.get(b) as Town12;
+      roadStrip(ta.x, ta.z, tb.x, tb.z, roadMat);
+    }
+    // spurs to the existing country
+    roadStrip(-260, -430, -120, -300, roadMat);          // Tanga toward Dar
+    roadStrip(-640, -660, -960, -580, roadMat);          // Moshi to Arusha
+    roadStrip(-860, 180, -760, 150, dirtMat);            // Iringa to Mikumi road
+    roadStrip(-620, 520, -570, 300, dirtMat);            // Songea north
+    roadStrip(-240, 430, -140, 260, roadMat);            // Lindi to Dar south
+    // Towns stream in one per idle tick after the city is playable:
+    // 22 towns of real models must never hold the start screen hostage.
+    const townQueue12 = TOWNS12.map((t, ti) => ({ t, ti }));
+    const buildTown12 = (t: Town12, ti: number) => {
+      const rr = mulberryR(9000 + ti * 131);
+      // ground + main street
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(58, 26),
+        new THREE.MeshStandardMaterial({ color: groundCol[t.biome], roughness: 1 }));
+      disc.rotation.x = -Math.PI / 2; disc.position.set(t.x, 0.02, t.z);
+      disc.receiveShadow = true; scene.add(disc);
+      roadStrip(t.x - 52, t.z, t.x + 52, t.z, roadMat);
+      roadStrip(t.x, t.z - 40, t.x, t.z + 40, dirtMat);
+      // welcome sign
+      const sign = signPlane12(`KARIBU ${t.name.toUpperCase()}`, `Mkoa wa ${t.region} · ${t.sub}`,
+        "#0a3d2e", "#ffffff", 9, 1.7);
+      sign.position.set(t.x - 30, 2.6, t.z - 7); scene.add(sign);
+      for (const sx of [-3.6, 3.6]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 3.4, 6), darkTrim);
+        post.position.set(t.x - 30 + sx, 1.7, t.z - 7.1); scene.add(post);
+      }
+      // houses: real models around the street
+      for (let i = 0; i < 6; i++) {
+        const hx = t.x - 34 + i * 13.5 + rr() * 3;
+        const hz = t.z + (i % 2 ? 13 : -13) + rr() * 3;
+        const m = cloneModel(houseKeys[(ti + i) % houseKeys.length] as string,
+          { fit: [9, 5.8 + rr() * 2.6, 8.5], receive: true });
+        if (m) {
+          m.position.set(hx, 0, hz); m.rotation.y = i % 2 ? Math.PI : 0;
+          scene.add(m); colliders.push({ x: hx, z: hz, hw: 5, hd: 5 });
+        }
+      }
+      // one enterable shop/office per town, named for the region
+      building(t.x + 8, t.z - 16, 13, 12, 10, ti % 3 === 0 ? "white" : ti % 3 === 1 ? "cream" : "brick",
+        { shop: "s", pitched: true });
+      const shopSign = signPlane12(`DUKA LA ${t.region.toUpperCase()}`, "Vyakula · vocha · mahitaji ya nyumbani",
+        "#7a2a10", "#ffe9a8", 7.5, 1.4);
+      shopSign.position.set(t.x + 8, 4.6, t.z - 9.8); scene.add(shopSign);
+      // market life + street furniture + trees
+      const cart = cloneModel("prop-cart", { height: 1.5, receive: true });
+      if (cart) { cart.position.set(t.x - 6, 0, t.z + 6.5); cart.rotation.y = rr() * 3; scene.add(cart); }
+      const bench = cloneModel("prop-bench", { height: 0.95, receive: true });
+      if (bench) { bench.position.set(t.x + 14, 0, t.z + 6); bench.rotation.y = Math.PI; scene.add(bench); }
+      const bin = cloneModel("prop-trashcan", { height: 0.85, receive: true });
+      if (bin) { bin.position.set(t.x + 16.5, 0, t.z + 6); scene.add(bin); }
+      for (let i = 0; i < 5; i++) {
+        const tree = cloneModel(treeKey[t.biome], { height: 5.5 + rr() * 3, receive: true });
+        if (tree) {
+          const tx = t.x - 44 + rr() * 88, tz = t.z + (rr() > 0.5 ? 24 + rr() * 22 : -24 - rr() * 22);
+          tree.position.set(tx, 0, tz); tree.rotation.y = rr() * 6.28; scene.add(tree);
+          colliders.push({ x: tx, z: tz, hw: 0.4, hd: 0.4 });
+        }
+      }
+      if (t.biome === "coast" || t.biome === "island") {
+        const boat = cloneModel("boat-boat-row-large", { fit: [2.2, 1.1, 5.5], receive: true });
+        if (boat) { boat.position.set(t.x + 40, 0.1, t.z + 26); boat.rotation.y = rr() * 3; scene.add(boat); }
+      }
+      // people living their day
+      const poses: Pose[] = ["sell", "talk", "haggle", "idle"];
+      for (let i = 0; i < 3; i++) {
+        const fig = makeFigure("civ", { top: [0xe86a17, 0x1e9e50, 0xe05c9a, 0x2e6fc2][(ti + i) % 4], female: i === 1, kanga: i === 1 ? ti % 6 : -1 });
+        const fx = t.x - 12 + i * 11 + rr() * 4, fz = t.z + (i % 2 ? 7.5 : -7.5);
+        fig.group.position.set(fx, 0, fz); fig.group.rotation.y = rr() * 6.28;
+        scene.add(fig.group);
+        workers12.push({ fig, pose: poses[(ti + i) % 4] as Pose, phase: rr() * 6.28, x: fx, z: fz });
+      }
+      // a parked car or bajaj, like every Tanzanian town
+      if (ti % 2 === 0) place(makeCar(["sedan", "wagon", "minivan", "pickup"][ti % 4] as string,
+        [0xf0ece2, 0xc2202e, 0x2e6fc2, 0xe8b13a][ti % 4] as number), t.x + 20, t.z + 5.2, Math.PI / 2);
+      else place(makeBajaj([0x1e9e50, 0xe8b13a, 0x2e6fc2][ti % 3] as number), t.x - 18, t.z - 5.2, -Math.PI / 2);
+    };
+    const pumpTowns12 = () => {
+      const next = townQueue12.shift();
+      if (!next) return;
+      try { buildTown12(next.t, next.ti); } catch { /* a town that fails never breaks the country */ }
+      setTimeout(pumpTowns12, 30);
+    };
+    setTimeout(pumpTowns12, 120);
+  }
+
+  // ---- 1.2: four playable lives ----
+  // Whoever you are not playing keeps living: home in the morning,
+  // work through the day, their place in the evening. Leave someone
+  // somewhere and they will plausibly still be near it — or have
+  // moved on with their day, and the phone will tell you where.
+  const CHAR_SPOTS12: Record<string, { home: [number, number]; work: [number, number]; hang: [number, number];
+    cash: number; bank: number; top: number; female?: boolean; kanga?: number }> = {
+    baraka: { home: [36, 14], work: [8.8, 30], hang: [100.5, -14], cash: 0, bank: 0, top: 0x0e6e6e },
+    deo: { home: [14, 52], work: [6, 12], hang: [30, -84], cash: 85000, bank: 40000, top: 0xe8b13a },
+    neema: { home: [-68.8, 98], work: [52.5, 36], hang: [100.5, -20], cash: 210000, bank: 380000, top: 0xc22e5c, female: true, kanga: 0 },
+    omari: { home: [124, 110], work: [128, 98], hang: [128, -20], cash: 60000, bank: 25000, top: 0x2e6fc2 },
+  };
+  const charFigs12 = new Map<string, { fig: Figure; x: number; z: number; pose: Pose }>();
+  setTimeout(() => {
+  for (const c of CHARS12) {
+    const spot = CHAR_SPOTS12[c.id] as (typeof CHAR_SPOTS12)[string];
+    const fig = makeFigure("civ", { top: spot.top, female: !!spot.female, kanga: spot.kanga ?? -1, id11: c.id });
+    fig.group.position.set(spot.work[0], 0, spot.work[1]);
+    fig.group.visible = s12.char !== c.id;
+    scene.add(fig.group);
+    charFigs12.set(c.id, { fig, x: spot.work[0], z: spot.work[1], pose: "talk" });
+  }
+  }, 0);
+  let hangout12: { id: string; t: number } | null = null;
+  let charTitle12 = "";
+  function charSpotNow12(id: string): { x: number; z: number; pose: Pose; where: string } {
+    const spot = CHAR_SPOTS12[id] as (typeof CHAR_SPOTS12)[string];
+    const t = state.time;
+    if (t >= 9 && t < 17.5) return { x: spot.work[0], z: spot.work[1], pose: id === "neema" ? "sell" : "talk", where: "kazini" };
+    if (t >= 17.5 && t < 22.5) return { x: spot.hang[0], z: spot.hang[1], pose: "talk", where: "anapumzika" };
+    return { x: spot.home[0], z: spot.home[1], pose: "idle", where: "nyumbani" };
+  }
+  function unlockCheck12() {
+    for (const c of CHARS12) {
+      if (s12.unlocked.includes(c.id)) continue;
+      const byStory = s4.done.length >= c.unlockAt;
+      const byMwanza = c.id === "omari" && s8.discovered.includes("mwanza");
+      if (byStory || byMwanza) {
+        s12.unlocked.push(c.id);
+        onToast(`Mhusika mpya amefunguliwa: ${c.full} — ${c.role}. Badilisha kupitia menyu ya Watu.`);
+        sendSms(c.id, `Mimi ni ${c.name}. Sasa unaweza kucheza kama mimi — tafuta jina langu kwenye menyu.`);
+      }
+    }
+  }
+  function switchChar12(id: string): { ok: boolean; msg: string } {
+    const c = CHARS12.find((q) => q.id === id);
+    if (!c) return { ok: false, msg: "Mhusika huyo hayupo" };
+    if (!s12.unlocked.includes(id))
+      return { ok: false, msg: `${c.name} bado hajafunguliwa — endelea hadithi (kazi ${c.unlockAt})` };
+    if (s12.char === id) return { ok: false, msg: `Tayari wewe ni ${c.name}` };
+    if (state.vehicle) return { ok: false, msg: "Shuka garini kwanza — badilisha ukiwa miguuni" };
+    // save the life you are leaving, exactly where you left it
+    s12.wallets[s12.char] = { cash: state.cash, bank: life.bank, x: state.x, z: state.z, heading: state.heading };
+    const leftFig = charFigs12.get(s12.char);
+    if (leftFig) {
+      leftFig.x = state.x; leftFig.z = state.z;
+      leftFig.fig.group.position.set(state.x, 0, state.z);
+      leftFig.fig.group.visible = true;
+    }
+    s12.char = id; s12.switches++;
+    const spot = CHAR_SPOTS12[id] as (typeof CHAR_SPOTS12)[string];
+    const w = s12.wallets[id] ?? { cash: spot.cash, bank: spot.bank, x: spot.work[0], z: spot.work[1], heading: 0 };
+    state.cash = w.cash; life.bank = w.bank;
+    state.x = w.x; state.z = w.z; state.y = 0; state.vy = 0; state.speed2d = 0;
+    state.heading = w.heading; state.camYaw = w.heading;
+    state.time = (state.time + 0.35) % 24;   // the switch takes a little of the day
+    const fig = charFigs12.get(id);
+    if (fig) fig.fig.group.visible = false;
+    hangout12 = null;
+    setPlayerModel12(`char-${id}`);
+    charTitle12 = `${c.full} — ${c.role}`;
+    setTimeout(() => { charTitle12 = ""; }, 4200);
+    onToast(`Sasa wewe ni ${c.full}. ${c.skill}.`);
+    speakAs(id, `It is ${c.name}. ${id === "deo" ? "The city missed me." : id === "neema" ? "Back to work. My label will not sew itself." : id === "omari" ? "The lake provides. Let us move." : "Home again."}`,
+      "", false, true);
+    return { ok: true, msg: `Wewe ni ${c.name} sasa` };
+  }
+  function loan12(action: "borrow" | "repay", amount: number): { ok: boolean; msg: string } {
+    if (action === "borrow") {
+      if (s12.loan + amount > 500000) return { ok: false, msg: "Kikomo cha mkopo ni TZS 500,000 — benki inataka historia kwanza" };
+      s12.loan += amount; life.bank += amount;
+      return { ok: true, msg: `Mkopo TZS ${amount.toLocaleString("en-US")} umeingia benki. Riba 12% kwa wiki — lipa mapema.` };
+    }
+    const pay = Math.min(amount, s12.loan);
+    if (pay <= 0) return { ok: false, msg: "Huna deni la mkopo" };
+    if (state.cash + life.bank < pay) return { ok: false, msg: "Pesa haitoshi kulipa kiasi hicho" };
+    const fromCash = Math.min(state.cash, pay);
+    state.cash -= fromCash; life.bank -= pay - fromCash; s12.loan -= pay;
+    return { ok: true, msg: s12.loan <= 0 ? "Mkopo umelipwa wote. Benki inakuheshimu sasa." : `Umelipa TZS ${pay.toLocaleString("en-US")} — deni limebaki TZS ${s12.loan.toLocaleString("en-US")}` };
+  }
+  let prevTime12 = -1;
+  if (econNote12) setTimeout(() => onToast(econNote12), 6000);
+  function dailyEconomy12() {
+    s12.inflation = Math.min(1.35, s12.inflation * 1.003);
+    const notes: string[] = [];
+    if (s12.capital > 0) {
+      const ret = Math.round(s12.capital * 0.004);
+      life.bank += ret;
+      notes.push(`mtaji umelipa TZS ${ret.toLocaleString("en-US")}`);
+    }
+    if (s9.biz.length) {
+      const tax = Math.round(s9.biz.reduce((a, b) => a + b.till, 0) * 0.02);
+      if (tax > 0 && life.bank >= tax) { life.bank -= tax; notes.push(`TRA imechukua TZS ${tax.toLocaleString("en-US")}`); }
+    }
+    if (s4.flags.includes("dlcDone")) {
+      life.bank += 45000;
+      notes.push("mshahara wa kampuni TZS 45,000");
+    }
+    if (s12.loan > 0) {
+      const interest = Math.round(s12.loan * 0.017);
+      s12.loan += interest;
+      notes.push(`riba ya mkopo +TZS ${interest.toLocaleString("en-US")}`);
+    }
+    if (s12.club.owned) notes.push(clubNight12());
+    if (notes.length) onToast(`Siku mpya — ${notes.join(" · ")}.`);
+  }
+  /** One real night at your club: the door, the bar, the DJ's envelope,
+   *  staff wages, stock and the council licence. A big name and a fair
+   *  door price fill the place; greed at the door empties it. */
+  function clubNight12(): string {
+    const c = s12.club;
+    const dj = CLUB_DJS12[c.dj] ?? CLUB_DJS12[0] as (typeof CLUB_DJS12)[number];
+    const weekend = [5, 6].includes(Math.floor(s4.clock / 24) % 7) ? 1.45 : 1;
+    const feeDrag = c.fee <= 5000 ? 1.25 : c.fee <= 10000 ? 1 : c.fee <= 20000 ? 0.72 : 0.42;
+    const cap = 90 + c.level * 70;
+    const party = s4.clock < c.party ? 1.5 : 1;
+    const guests = Math.round(Math.min(cap, (26 + c.hype * 1.5) * dj.draw * weekend * feeDrag * party * (0.82 + Math.random() * 0.4)));
+    const door = guests * c.fee;
+    const bar = Math.round(guests * (6500 + c.level * 2200) * (0.8 + Math.random() * 0.45));
+    const costs = dj.pay + c.staff * 38000 + 90000 + c.level * 45000 + Math.round(bar * 0.38);
+    const net = door + bar - costs;
+    c.till += net; c.nights++; c.lastGuests = guests; c.lastNet = net;
+    c.hype = Math.max(8, Math.min(100, c.hype + (guests > cap * 0.75 ? 4 : guests < 30 ? -5 : 1) + (party > 1 ? 3 : 0) - 1));
+    if (c.till < 0) { life.bank = Math.max(0, life.bank + c.till); c.till = 0; }
+    return `${c.name}: wageni ${guests}, ${net >= 0 ? "faida" : "hasara"} TZS ${Math.abs(net).toLocaleString("en-US")}`;
+  }
+  function club12(action: string, arg = 0): { ok: boolean; msg: string } {
+    const c = s12.club;
+    const pay = (n: number) => {
+      if (state.cash + life.bank < n) return false;
+      const fromCash = Math.min(state.cash, n); state.cash -= fromCash; life.bank -= n - fromCash; return true;
+    };
+    if (action === "buy") {
+      if (c.owned) return { ok: false, msg: "Klabu tayari ni yako" };
+      if (!pay(CLUB_PRICE12)) return { ok: false, msg: `Klabu ya Pwani inauzwa TZS ${CLUB_PRICE12.toLocaleString("en-US")} — leseni, sauti na jengo. Jenga mtaji kwanza.` };
+      c.owned = true; c.hype = 40; audio.missionPassed(); addRep(10);
+      return { ok: true, msg: "Klabu ya Pwani ni yako! DJ, mlango na baa — usiku wa kwanza ni leo." };
+    }
+    if (!c.owned) return { ok: false, msg: "Nunua klabu kwanza" };
+    if (action === "collect") {
+      if (c.till < 1000) return { ok: false, msg: "Droo ya klabu bado inajaa — usiku mmoja zaidi" };
+      const n = c.till; state.cash += n; c.earned += n; c.till = 0; audio.till(); audio.cash();
+      return { ok: true, msg: `TZS ${n.toLocaleString("en-US")} kutoka klabuni` };
+    }
+    if (action === "dj") { c.dj = Math.max(0, Math.min(CLUB_DJS12.length - 1, arg)); return { ok: true, msg: `${(CLUB_DJS12[c.dj] as (typeof CLUB_DJS12)[number]).name} amekubali — malipo kila usiku` }; }
+    if (action === "fee") { c.fee = arg; return { ok: true, msg: `Kiingilio sasa TZS ${arg.toLocaleString("en-US")}` }; }
+    if (action === "hire") {
+      if (c.staff >= 12) return { ok: false, msg: "Wafanyakazi wanatosha" };
+      c.staff++; return { ok: true, msg: `Umeajiri — wafanyakazi ${c.staff}, mshahara TZS 38,000 kila mmoja kwa usiku` };
+    }
+    if (action === "upgrade") {
+      if (c.level >= 5) return { ok: false, msg: "Klabu imekamilika — paani na vyote" };
+      const cost = 1800000 * c.level;
+      if (!pay(cost)) return { ok: false, msg: `Uboreshaji ni TZS ${cost.toLocaleString("en-US")}` };
+      c.level++; c.hype = Math.min(100, c.hype + 12); audio.wrench();
+      return { ok: true, msg: `${CLUB_UPGRADES12[c.level - 2]} — klabu kiwango ${c.level}, inatosha wageni ${90 + c.level * 70}` };
+    }
+    if (action === "party") {
+      if (!pay(350000)) return { ok: false, msg: "Sherehe kubwa inagharimu TZS 350,000 (tangazo, sauti, usalama)" };
+      c.party = s4.clock + 30; c.hype = Math.min(100, c.hype + 8);
+      return { ok: true, msg: "Sherehe imetangazwa BongoGram — wageni mara moja na nusu usiku wa leo!" };
+    }
+    return { ok: false, msg: "—" };
+  }
+  /** BongoBet money moves here. Lupin removed the low caps: the only
+   *  limit is the wallet itself, and the house edge lives in the odds. */
+  function bet12(stake: number, payout: number, label: string): { ok: boolean; msg: string } {
+    const b = s12.bet;
+    const day = Math.floor(s4.clock / 24);
+    if (b.day !== day) { b.day = day; b.dayStaked = 0; }
+    if (stake < 100) return { ok: false, msg: "Dau dogo kabisa ni TZS 100" };
+    if (state.cash < stake) return { ok: false, msg: "Pesa mfukoni hazitoshi — toa benki kwanza" };
+    state.cash -= stake; b.staked += stake; b.dayStaked += stake; b.bets++;
+    if (payout > 0) {
+      state.cash += payout; b.won += payout; b.biggest = Math.max(b.biggest, payout); audio.cash();
+      return { ok: true, msg: `${label} — umeshinda TZS ${payout.toLocaleString("en-US")}!` };
+    }
+    b.lost += stake;
+    return { ok: true, msg: `${label} — imeenda. Nyumba hushinda mara nyingi, ndugu.` };
+  }
+
+  function betPlace13(stake: number): { ok: boolean; msg: string } {
+    const b = s12.bet; const day = Math.floor(s4.clock / 24);
+    if (b.day !== day) { b.day = day; b.dayStaked = 0; }
+    stake = Math.floor(stake);
+    if (stake < 100) return { ok: false, msg: "Dau dogo kabisa ni TZS 100" };
+    if (state.cash < stake) return { ok: false, msg: "Pesa mfukoni hazitoshi kwa dau hilo" };
+    state.cash -= stake; b.staked += stake; b.dayStaked += stake; b.bets++;
+    audio.cash();
+    return { ok: true, msg: "Dau limewekwa" };
+  }
+  function betSettle13(stake: number, payout: number, label: string): { ok: boolean; msg: string } {
+    const b = s12.bet;
+    if (payout > 0) {
+      state.cash += Math.floor(payout); b.won += Math.floor(payout);
+      b.biggest = Math.max(b.biggest, Math.floor(payout)); audio.cash();
+      notice(`BongoBet: ${label} +TZS ${Math.floor(payout).toLocaleString("en-US")}`);
+    } else { b.lost += stake; notice(`BongoBet: ${label}`); }
+    return { ok: true, msg: label };
+  }
+
   // parked traffic all over the district
   {
-    const kinds = ["sedan", "suv", "hatch", "pickup", "sedan", "hatch", "sports", "suv"];
+    const kinds = ["sedan", "suv", "hatch", "pickup", "sedan", "wagon", "hatch", "minivan", "sports", "suv", "wagon"];
     for (const x of V_ROADS) for (let z = -160; z <= 160; z += 17) {
       if (H_ROADS.some((r) => Math.abs(r - z) < 13) || rng() > 0.62) continue;
       const side = rng() > 0.5 ? 1 : -1;
@@ -2546,6 +3695,84 @@ export function createGame(
     legs.push({ hip, knee });
   }
   scene.add(player);
+  // 1.2: Baraka is a real downloaded 3D model now (Kenney Mini
+  // Characters, CC0), rigged and animated, repainted in Tanzanian skin
+  // tones and Kariakoo colours. The old code rig stays underneath,
+  // invisible, because guns, phones and food still ride its bones.
+  let playerActor12: Actor12 | null = null;
+  let playerClip12 = "";
+  let playerOutfit12 = "street";
+  // Hybrid people: the four lives are realistic Rocketbox humans with
+  // real faces. Everyday outfits keep your own character; a suit, a
+  // uniform or a kanzu swaps in the matching realistic model, and the
+  // table has a women's column so Neema never becomes a man by
+  // changing clothes (the old code did exactly that).
+  function setPlayerModel12(outfit = "street") {
+    if (!outfit.startsWith("char-")) playerOutfit12 = outfit;
+    const female = s12.char === "neema";
+    const MEN: Record<string, string> = {
+      suit: "cast-kifaru", gold: "cast-kifaru", wedding9: "cast-shirt",
+      police9: "cast-kweka", safari: "cast-juma", hoodie: "cast-hoodie",
+      sport: "cast-football", gym9o: "cast-football", pwani: "cast-tee",
+      kanzu: "cast-kanzu", agbada9: "cast-kanzu", shuka9: "cast-salu",
+    };
+    const WOMEN: Record<string, string> = {
+      suit: "cast-amina", gold: "cast-amina", wedding9: "cast-neema",
+      police9: "cast-lema", safari: "cast-pili", hoodie: "cast-raha",
+      sport: "cast-zawadi", gym9o: "cast-zawadi", pwani: "cast-tumaini",
+      kanzu: "cast-mrema", agbada9: "cast-mrema", shuka9: "cast-sifa",
+    };
+    const key = (female ? WOMEN : MEN)[playerOutfit12] ?? CAST_KEYS[s12.char] ?? "cast-baraka";
+    const tag13 = `${s12.char}|${key}`;
+    if (player.userData.modelTag12 === tag13 && playerActor12) return;
+    if (playerActor12) player.remove(playerActor12.group);
+    playerActor12 = makeCastActor(key, undefined, CAST_KEYS[s12.char] ?? "cast-baraka");
+    player.userData.modelTag12 = tag13;
+    if (!playerActor12) return;
+    if (!player.userData.codeHidden12) {
+      player.traverse((n) => { if (n instanceof THREE.Mesh) { n.visible = false; n.castShadow = false; } });
+      player.userData.codeHidden12 = true;
+    }
+    player.add(playerActor12.group);
+    player.userData.actor12 = playerActor12;
+    try { hangPlayerProps13(); } catch { /* props hang once they exist */ }
+    if (playerClip12) playerActor12.play(playerClip12);
+  }
+  setPlayerModel12();
+  // Real faces for the character wheel: each portrait is rendered from
+  // that character's own 3D model, once, in a tiny offscreen studio.
+  let portraitsCache13: Record<string,string> | null = null;
+  function portraits13(): Record<string,string> {
+    if (portraitsCache13) return portraitsCache13;
+    portraitsCache13 = {};
+    try {
+      const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+      r.setSize(288, 288); r.setPixelRatio(1);
+      r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.15;
+      const sc = new THREE.Scene();
+      const cam = new THREE.PerspectiveCamera(26, 1, 0.05, 20);
+      cam.position.set(0.34, 1.66, 1.18); cam.lookAt(0, 1.5, 0);
+      const key = new THREE.DirectionalLight(0xfff1dd, 3.2); key.position.set(1.6, 2.6, 2.2); sc.add(key);
+      const fill = new THREE.DirectionalLight(0xbfe0ff, 1.1); fill.position.set(-2, 1.4, 1.4); sc.add(fill);
+      sc.add(new THREE.HemisphereLight(0xcfe8ff, 0x5c4a34, 0.9));
+      for (const id of ["baraka","deo","neema","omari"]) {
+        const actor = makeCastActor(CAST_KEYS[id] as string);
+        if (!actor) continue;
+        actor.play("idle"); actor.update(0.4);
+        sc.add(actor.group);
+        r.render(sc, cam);
+        portraitsCache13[id] = r.domElement.toDataURL("image/webp", 0.9);
+        sc.remove(actor.group);
+      }
+      r.dispose();
+    } catch { /* the wheel falls back to initials */ }
+    return portraitsCache13;
+  }
+  function playPlayer12(clip: string, speed = 1, t?: number) {
+    playerClip12 = clip;
+    playerActor12?.play(clip, speed);
+    if (t !== undefined) playerActor12?.tick(t);
+  }
 
   // ---------------- state ----------------
   const state = {
@@ -2686,12 +3913,33 @@ export function createGame(
   }
 
   let doorAnimT = 0;
+  let ride12: Vehicle | null = null;   // passenger in a daladala or bus
   function interact() {
     if (transitioning) return;
+    if (ride12) {
+      const v = ride12; ride12 = null;
+      const ex = v.group.position.x + Math.cos(v.heading) * (v.radius + 1.2);
+      const ez = v.group.position.z - Math.sin(v.heading) * (v.radius + 1.2);
+      const c = collideCircle(ex, ez, 0.45);
+      state.x = c.x; state.z = c.z; state.y = 0; state.heading = v.heading;
+      player.visible = true;
+      onToast("Asante, dereva! — umeshuka");
+      return;
+    }
+    if (train12.on) { exitTrain12(); return; }
     doorAnimT = 0.55;
     audio.ensure();
     if (interact7()) return;
     if (!state.vehicle && interactStage3()) return;
+    if (!state.vehicle && !interior && Math.abs(train12.speed) < 2.5) {
+      const at = railAt12(train12.s);
+      if (Math.hypot(at.x - state.x, at.z - state.z) < 11) {
+        train12.on = true;
+        onToast("🚆 SGR — W endesha, S breki, H autopilot. Dar hadi Dodoma!");
+        audio.door();
+        return;
+      }
+    }
     if (state.vehicle) {
       const v = state.vehicle;
       if (Math.hypot(v.vx, v.vz) > 6) { onToast("Slow down before getting out"); return; }
@@ -2712,6 +3960,15 @@ export function createGame(
         onToast(state.nearVehicle.ownedId
           ? "🖤 Mabaki tu — call Kukokota or claim insurance, this one is done"
           : "🖤 Mabaki ya gari — a burned-out wreck, nothing to drive");
+        return;
+      }
+      if (state.nearVehicle.occupant && (state.nearVehicle.kind6 === "daladala" || state.nearVehicle.kind6 === "bus")
+        && Math.hypot(state.nearVehicle.vx, state.nearVehicle.vz) < 3.5) {
+        if (state.cash < 700) { onToast("Nauli ni TZS 700 — huna"); return; }
+        state.cash -= 700;
+        ride12 = state.nearVehicle;
+        onToast(`🚌 Umepanda ${ride12.name} — nauli TZS 700. Gusa tena kushuka.`);
+        audio.door();
         return;
       }
       if (state.nearVehicle.occupant && !carjack(state.nearVehicle)) return;
@@ -3070,6 +4327,75 @@ export function createGame(
     umbrella.visible = false; group.add(umbrella);
     blobShadow11(group, 0.42, 0.42);
     group.scale.setScalar(sc);
+    // Hybrid people: story cast are realistic Rocketbox humans whose
+    // faces blink and speak; everybody else is a tall Quaternius person
+    // dressed for the street they are on. The grey statue stays stone.
+    if (spec.skin !== 0x4a4a4a) {
+      const castKey = spec.id11 ? CAST_KEYS[spec.id11] : undefined;
+      const actor = castKey
+        ? makeCastActor(castKey)
+        : makeCrowdActor({
+            female, police, elder, seed: seed11, top: topHex, bottom: botHex,
+            kanga, worker: spec.top11 === "khaki" && !police, driver: kind === "driver",
+          });
+      if (actor) {
+        const keep = new Set<THREE.Object3D>();
+        umbrella.traverse((n) => keep.add(n)); keep.add(phone);
+        group.traverse((n) => {
+          if (n instanceof THREE.Mesh && !keep.has(n) && !blobShadows11.includes(n)) {
+            n.visible = false; n.castShadow = false;
+          }
+        });
+        group.add(actor.group);
+        group.userData.actor12 = actor;
+        // distance detail now means eyes, brows, hair and beard
+        group.userData.detail11 = actor.detailMeshes ?? [];
+        if (spec.id11 && castKey) speakingFaces.set(spec.id11, actor as never);
+        actor.attach13?.(phone, "phone", 1);
+        // bags where bags belong: a backpack sits on the back with its
+        // straps over the shoulders, shopping hangs from the left hand
+        // and sways with the walk. Nothing stacks up in front any more.
+        if (!castKey && !police) {
+          const br = mulberry(seed11 * 31 + 7)();
+          const bagCols = [0x23272e,0xc2202e,0x2c3a52,0x6b4a2f,0x14532d,0xe8b13a,0xc22e5c];
+          const bc = bagCols[Math.abs(seed11) % bagCols.length] as number;
+          if (br < 0.3) {
+            const bp = new THREE.Group();
+            const body = new THREE.Mesh(mergeGeos([
+              { geo: new THREE.BoxGeometry(0.32,0.44,0.17), y:-0.04, z:-0.05 },
+              { geo: new THREE.BoxGeometry(0.25,0.2,0.07), y:-0.13, z:-0.16 },
+              { geo: new THREE.BoxGeometry(0.2,0.1,0.05), y:0.13, z:-0.15 },
+            ]), cMat(bc));
+            body.castShadow = true; bp.add(body);
+            for (const sd of [-1,1]) {
+              const strap = new THREE.Mesh(new THREE.TorusGeometry(0.17,0.02,5,14,Math.PI*1.15), cMat(0x1a1c1e));
+              strap.position.set(sd*0.12,0.06,0.05); strap.rotation.set(0,Math.PI/2,-0.35); bp.add(strap);
+              const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.035,0.17,8), cMat(sd>0?0x38b6d8:bc));
+              if (sd>0) { bottle.position.set(0.19,-0.1,-0.05); bp.add(bottle); }
+            }
+            actor.attach13?.(bp, "back", 1);
+          } else if (br < 0.52) {
+            const sb = new THREE.Group();
+            const shop = female || br > 0.42;
+            const bagM = shop ? new THREE.MeshStandardMaterial({ color: bc, roughness: 0.65 })
+              : new THREE.MeshStandardMaterial({ color: 0x2e9e6b, roughness: 0.4, transparent: true, opacity: 0.92 });
+            const body = new THREE.Mesh(new THREE.BoxGeometry(0.3,0.36,0.13), bagM);
+            body.position.y = -0.3; body.castShadow = true; sb.add(body);
+            const top = new THREE.Mesh(new THREE.BoxGeometry(0.26,0.07,0.1), cMat(0xe6d9c3));
+            top.position.y = -0.1; sb.add(top);
+            for (const sd of [-1,1]) {
+              const handle = new THREE.Mesh(new THREE.TorusGeometry(0.07,0.011,5,12,Math.PI), cMat(0x1a1c1e));
+              handle.position.set(sd*0.07,-0.09,0); sb.add(handle);
+            }
+            if (br > 0.46) {  // second, smaller bag in the same hand
+              const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.2,0.26,0.09), cMat(0xf0ece2));
+              b2.position.set(0.13,-0.27,0.06); b2.rotation.y=0.4; b2.castShadow=true; sb.add(b2);
+            }
+            actor.attach13?.(sb, "handbag", -1);
+          }
+        }
+      }
+    }
     return { group, hips, torso, headG, arms, legs, umbrella, phone, sc };
   }
 
@@ -3078,6 +4404,55 @@ export function createGame(
     | "hug" | "kiss" | "hands" | "laugh" | "shrug" | "point" | "wave" | "angry" | "sad" | "dance"
     | "celebrate" | "aim" | "aimRifle" | "reload" | "crouch" | "cover" | "shove" | "bag" | "sitTalk" | "seated";
   function animateFig(f: Figure, phase: number, blend: number, pose: Pose, t: number, umbrellaUp: boolean) {
+    // The game's pose vocabulary, translated into the Universal
+    // Animation Library. The invisible code rig below still runs,
+    // because held guns and phones are parented to its arms.
+    {
+      const actor = f.group.userData.actor12 as Actor12 | undefined;
+      if (actor) {
+        const moving = blend > 0.18;
+        const CLIP: Record<string, [string, number]> = {
+          idle: ["idle", 1], talk: ["talk", 1], phone: ["phone", 1],
+          handsup: ["handsup", 1], huddle: ["crouch", 1], sell: ["talk", 1.15],
+          haggle: ["no", 1.1], pay: ["interact", 1], carry: ["idle", 1],
+          cart: ["push", 1], greet: ["yes", 1], sit: ["sit", 1],
+          eat: ["sitTalk", 1], fight: ["jab", 1.25], hit: ["hit", 1],
+          guard: ["fold", 1], text: ["phone", 1], hug: ["talk", 0.8],
+          kiss: ["talk", 0.6], hands: ["talk", 0.9], laugh: ["yes", 1.3],
+          shrug: ["no", 1], point: ["interact", 1], wave: ["call", 1],
+          angry: ["no", 1.25], sad: ["fold", 0.7], dance: ["dance", 1],
+          celebrate: ["dance", 1.25], aim: ["aim", 1],
+          aimRifle: ["aim", 1], reload: ["reload", 1.2],
+          crouch: ["crouch", 1], cover: ["crouch", 1], shove: ["hook", 1.1],
+          bag: ["idle", 1], sitTalk: ["sitTalk", 1], seated: ["sit", 1],
+        };
+        let [clip, sp] = CLIP[pose] ?? ["idle", 1];
+        if (pose === "idle" && !moving) {
+          const cyc = t % 19;
+          if (cyc < 2.4) clip = "phone";
+          else if (cyc > 9 && cyc < 11.4) clip = "fold";
+          else if (cyc > 15 && cyc < 16.6) clip = "interact";
+        }
+        const still = ["sit", "eat", "seated", "sitTalk", "aim", "aimRifle", "cover", "handsup", "hit", "huddle"];
+        if (pose === "flee" || pose === "officer") { clip = moving ? "sprint" : "idle"; sp = 1.1; }
+        else if (moving && !still.includes(pose)) {
+          if (pose === "carry" || pose === "bag") { clip = "carry"; sp = 0.9; }
+          else if (pose === "cart") { clip = "push"; sp = 1; }
+          else if (pose === "crouch") { clip = "crouchWalk"; sp = 1; }
+          else if (pose === "fight") { clip = blend > 0.6 ? "sprint" : "jab"; sp = 1.15; }
+          else if (blend > 0.92) { clip = "jog"; sp = 1; }
+          else { clip = "walk"; sp = 0.72 + blend * 0.55; }
+        } else if (pose === "walk") { clip = "idle"; sp = 1; }
+        actor.setMood?.(pose === "angry" || pose === "fight" ? "angry"
+          : pose === "sad" ? "sad"
+          : pose === "handsup" || pose === "flee" || pose === "hit" ? "scared"
+          : ["talk", "greet", "dance", "laugh", "celebrate", "hug", "kiss", "sitTalk", "eat"].includes(pose) ? "smile"
+          : "neutral");
+        actor.dist = interior ? 4 : Math.hypot(f.group.position.x - state.x, f.group.position.z - state.z);
+        actor.play(clip, sp);
+        actor.tick(t);
+      }
+    }
     const b = blend, p = phase;
     const running = pose === "flee" || pose === "officer";
     const amp = (running ? 1 : 0.6) * b;
@@ -3734,11 +5109,19 @@ export function createGame(
       wheels.push({ m: pivot, front: wi === 0 });
       (pivot as THREE.Group & { userData: { spin?: THREE.Object3D } }).userData.spin = wm;
     }
-    return {
+    const v: Vehicle = {
       group: g, name: "Lori — Cargo Truck", heading: 0, vx: 0, vz: 0, wheels, steerVis: 0,
       len: 7.7, radius: 1.5, maxSpeed: 30, accel: 7, grip: 5.5, damage: 0, headMats, tailMats,
       hood: new THREE.Vector3(0, 1.6, 3.2), enginePitch: 0.62, isBike: false, kind6: "lorry", paintMat: paint,
     };
+    applyVehicle12(v, "car-delivery", 3.2, cabColor, 2.5);
+    for (const sx of [-1, 1]) {
+      const board = signPlane12(brand[0], "DAR  •  DODOMA  •  ARUSHA  •  MWANZA", "#eef0ee", brand[1], 4.4, 0.95);
+      board.position.set(sx * 1.27, 1.95, -0.9); board.rotation.y = sx * Math.PI / 2;
+      if (sx < 0) board.scale.x = -1;
+      g.add(board);
+    }
+    return v;
   }
   const glowTexShared = canvasTex(128, 128, (c) => {
     const gr = c.createRadialGradient(64, 64, 2, 64, 64, 62);
@@ -3749,6 +5132,7 @@ export function createGame(
     const v = makeCar(R() < 0.6 ? "suv" : "sedan", 0xf2f4f6);
     v.name = "Polisi — Police Cruiser";
     v.maxSpeed = 47; v.accel = 14.5; v.grip = 8.2;
+    applyVehicle12(v, "rcar-police", 1.62, undefined, v.radius * 1.66);
     const g = v.group;
     const suv = v.len > 4.8;
     // blue livery band + POLISI doors
@@ -3816,6 +5200,7 @@ export function createGame(
       arm.sh.rotation.x = -0.95; arm.sh.rotation.z = (i === 0 ? -1 : 1) * 0.22; arm.el.rotation.x = -0.35;
     });
     f.torso.rotation.x = 0.16;
+    (f.group.userData.actor12 as Actor12 | undefined)?.play("sit");
     f.group.position.set(0, v.isBike ? 0.32 : 0.18, v.isBike ? 0 : 0.05);
     v.group.add(f.group);
     v.driverFig = f.group;
@@ -3824,22 +5209,23 @@ export function createGame(
       p.hips.position.y = 0.86;
       p.legs.forEach((leg) => { leg.hip.rotation.x = -1.2; leg.knee.rotation.x = 1.6; });
       p.arms.forEach((arm) => { arm.sh.rotation.x = -0.6; arm.el.rotation.x = -0.5; });
+      (p.group.userData.actor12 as Actor12 | undefined)?.play("sit");
       p.group.position.set(0, 0.34, -0.62);
       f.group.add(p.group); p.group.position.set(0, 0.02, -0.62);
     }
   }
   {
     const kinds = ["sedan", "hatch", "daladala", "bajaj", "suv", "boda", "sedan", "truck",
-      "hatch", "daladala", "bajaj", "pickup", "sedan", "boda", "suv", "daladala"];
+      "hatch", "daladala", "bajaj", "pickup", "sedan", "bus", "suv", "daladala"];
     for (const k of kinds) {
       const v = k === "daladala" ? makeDaladala()
         : k === "bajaj" ? makeBajaj(RP([0x1e9e50, 0xe8b13a, 0x2e6fc2]))
         : k === "boda" ? makeBoda(RP(CAR_COLORS))
-        : k === "truck" ? makeTruck() : makeCar(k, RP(CAR_COLORS));
+        : k === "truck" ? makeTruck() : k === "bus" ? makeBus12() : makeCar(k, RP(CAR_COLORS));
       v.ai = {
         active: false, xi: 0, zi: 0, dx: 0, dz: 1, speed: 0,
-        cruise: k === "daladala" ? 9.5 : k === "bajaj" ? 8.5 : k === "boda" ? 12 : k === "truck" ? 8 : RI(10, 13.5),
-        dwell: 0, stopIn: RI(8, 26), honkT: 0, stuckT: 0, ignoreT: 0, isDaladala: k === "daladala",
+        cruise: k === "daladala" || k === "bus" ? 9.5 : k === "bajaj" ? 8.5 : k === "boda" ? 12 : k === "truck" ? 8 : RI(10, 13.5),
+        dwell: 0, stopIn: RI(8, 26), honkT: 0, stuckT: 0, ignoreT: 0, isDaladala: k === "daladala" || k === "bus",
       };
       v.occupant = true;
       addDriverFig(v);
@@ -4122,6 +5508,13 @@ export function createGame(
     heat = clamp(heat + amount, 0, 520);
     coolT = 0;
     const after = wantedStars();
+    if (after > before && amount > 0) {
+      // somebody always has a phone out: the clip lands on BongoGram
+      const handles = ["@kariakoo_og", "@daladala_diaries", "@pwani.watch", "@boda_bora", "@mama.ntilie", "@temeke_today"];
+      s12.feed.unshift({ t: s4.clock, what: label, place: placeName(state.x, state.z), stars: after,
+        who: handles[Math.floor(Math.random() * handles.length)] as string });
+      s12.feed = s12.feed.slice(0, 24);
+    }
     if (after > before) {
       audio.radioBlip();
       notice(after === 1 ? `Polisi wanakujia — ${label}` : `★${after}  ${label} — more units responding`);
@@ -4264,6 +5657,8 @@ export function createGame(
     const coneMat = new THREE.MeshStandardMaterial({ color: 0xe86a1e, roughness: 0.7 });
     const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf2f4f6, roughness: 0.6 });
     for (let i = 0; i < 9; i++) {
+      const real = cloneModel("road-construction-cone", { height: 0.72 });
+      if (real) { real.position.set(-8 + i * 2, 0, (i % 2) * 1.4 - 0.7); roadblockGroup.add(real); continue; }
       const cone = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.62, 10), coneMat);
       cone.position.set(-8 + i * 2, 0.31, (i % 2) * 1.4 - 0.7); cone.castShadow = true;
       const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.19, 0.12, 10), whiteMat);
@@ -4818,42 +6213,78 @@ export function createGame(
   // ======================================================================
 
   // ---------------- voices and subtitles ----------------
-  // English speech through the phone's own synthesiser, Swahili subtitles
-  // underneath by default. If the device has no voices, the subtitles carry
-  // it and nothing blocks.
+  // People SPEAK English out loud — cutscenes, missions, dates, shops,
+  // polisi, radio — through the phone's own synthesiser, with a voice,
+  // pitch and pace per character. Subtitles are OFF by default (Lupin's
+  // call); Settings can turn them on in English or Swahili. If a device
+  // truly has no speech engine, subtitles step in so nothing is lost.
   let subtitle = { text: "", who: "", t: 0 };
   let voiceList: SpeechSynthesisVoice[] = [];
   let lastSpoke = -9;
+  let voicesWarned12 = false;
+  const voiceQueue12: { en: string; who: string; female: boolean; pitch: number; rate: number }[] = [];
+  const subsWanted12 = () => settings.subtitles !== "off"
+    || !(typeof window !== "undefined" && "speechSynthesis" in window);
   try {
     const loadVoices = () => { voiceList = window.speechSynthesis?.getVoices() ?? []; };
     loadVoices();
     window.speechSynthesis?.addEventListener?.("voiceschanged", loadVoices);
   } catch { /* no speech on this device */ }
-  function speak(line: Line, who = "", female = false, urgent = false) {
-    if (settings.subtitles !== "off") {
-      subtitle = { text: settings.subtitles === "en" ? line.en : line.sw, who, t: urgent ? 3.4 : 3.0 };
-    }
-    if (!settings.voices || !settings.sound) return;
-    if (elapsed - lastSpoke < (urgent ? 0.35 : 1.1)) return;
+  function pickVoice12(who: string, female: boolean): SpeechSynthesisVoice | undefined {
+    const en = voiceList.filter((v) => v.lang.toLowerCase().startsWith("en"));
+    if (!en.length) return voiceList[0];
+    const named = en.filter((v) => female
+      ? /female|woman|zira|samantha|karen|moira|fiona|serena|aria|jenny|google uk english female/i.test(v.name)
+      : /male|man|david|daniel|alex|fred|george|ryan|google uk english male/i.test(v.name));
+    const pool = named.length ? named : en;
+    let hash = 0; for (let i = 0; i < who.length; i++) hash = (hash * 31 + who.charCodeAt(i)) >>> 0;
+    return pool[hash % pool.length];
+  }
+  function utter12(en: string, who: string, female: boolean, pitch: number, rate: number, urgent: boolean) {
     try {
       const synth = window.speechSynthesis;
       if (!synth) return;
-      if (urgent) synth.cancel();
-      else if (synth.speaking || synth.pending) return;
-      const u = new SpeechSynthesisUtterance(line.en);
+      synth.resume?.();   // Android WebView loves starting paused
+      const u = new SpeechSynthesisUtterance(en);
       u.lang = "en-GB";
-      const en = voiceList.filter((v) => v.lang.toLowerCase().startsWith("en"));
-      const wanted = en.find((v) => female
-        ? /female|woman|zira|samantha|karen|moira|fiona|serena|aria|jenny|google uk english female/i.test(v.name)
-        : /male|man|david|daniel|alex|fred|george|ryan|google uk english male/i.test(v.name));
-      if (wanted) u.voice = wanted;
-      else if (en.length) u.voice = en[female ? Math.min(1, en.length - 1) : 0] as SpeechSynthesisVoice;
-      u.pitch = female ? 1.25 : 0.82;
-      u.rate = urgent ? 1.14 : 1.0;
-      u.volume = clamp((urgent ? 1 : 0.88) * settings.voiceVol, 0, 1);
-      lastSpoke = elapsed;
+      const v = pickVoice12(who, female);
+      if (v) u.voice = v;
+      u.pitch = clamp(pitch, 0.5, 1.8);
+      u.rate = clamp(rate, 0.7, 1.35);
+      u.volume = clamp((urgent ? 1 : 0.95) * settings.voiceVol, 0, 1);
+      u.onend = () => {
+        const next = voiceQueue12.shift();
+        if (next && settings.voices && settings.sound)
+          utter12(next.en, next.who, next.female, next.pitch, next.rate, false);
+      };
+      u.onerror = () => { voiceQueue12.length = 0; };
       synth.speak(u);
-    } catch { /* subtitles will do */ }
+    } catch { /* subtitles carry it */ }
+  }
+  function sayEnglish12(en: string, who: string, female: boolean, pitch: number, rate: number, urgent: boolean) {
+    if (!settings.voices || !settings.sound) return;
+    try {
+      const synth = window.speechSynthesis;
+      if (!synth) {
+        if (!voicesWarned12) { voicesWarned12 = true; onToast("Sauti haipatikani kwenye simu hii — manukuu yamewashwa. No speech engine here, so subtitles are on."); }
+        return;
+      }
+      if (urgent) { voiceQueue12.length = 0; synth.cancel(); utter12(en, who, female, pitch, rate, true); return; }
+      if (synth.speaking || synth.pending) {
+        if (voiceQueue12.length < 2) voiceQueue12.push({ en, who, female, pitch, rate });
+        return;
+      }
+      utter12(en, who, female, pitch, rate, false);
+    } catch { /* subtitles carry it */ }
+  }
+  function speak(line: Line, who = "", female = false, urgent = false) {
+    if (subsWanted12()) {
+      subtitle = { text: settings.subtitles === "en" ? line.en : line.sw, who, t: urgent ? 3.4 : 3.0 };
+    }
+    if (elapsed - lastSpoke < (urgent ? 0.35 : 1.1)) return;
+    lastSpoke = elapsed;
+    sayEnglish12(line.en, who || (female ? "mwanamke" : "mwanaume"), female,
+      female ? 1.22 : 0.84, urgent ? 1.14 : 1.0, urgent);
   }
   const stopVoices = () => { try { window.speechSynthesis?.cancel(); } catch { /* */ } };
 
@@ -4900,6 +6331,7 @@ export function createGame(
     if (o.cap >= 0) capMat.color.set(o.cap);
     kofiaG.visible = o.kofia;
     hair.visible = !o.kofia && o.cap < 0;
+    setPlayerModel12(o.id);   // the wardrobe changes the real model, not a hidden chest
   }
   applyOutfit(life.outfit);
 
@@ -6132,12 +7564,21 @@ export function createGame(
     const kachumbari = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6),
       new THREE.MeshStandardMaterial({ color: 0xc23a2a, roughness: 0.9 }));
     kachumbari.scale.y = 0.5; kachumbari.position.set(-0.09, 0.045, 0.07); g.add(kachumbari);
+    const supu = cloneModel("food-bowl-soup", { height: 0.13, shadow: false });
+    if (supu) {
+      g.traverse((n) => { if (n instanceof THREE.Mesh) n.visible = false; });
+      supu.position.y = -0.02; g.add(supu);
+      const chai = cloneModel("food-cup-coffee", { height: 0.09, shadow: false });
+      if (chai) { chai.position.set(0.17, -0.02, 0.06); g.add(chai); }
+    }
     g.position.set(-0.24, 1.12, 0.4);
     g.visible = false;
     player.add(g);
     return g;
   })();
   function posePlayerActions() {
+    if (combat.animT > 0) playPlayer12(combat.step === 2 ? "hook" : combat.step === 0 ? "jab" : "cross", 1.5, elapsed);
+    else if (life.eatT > 0) playPlayer12("eat", 1, elapsed);
     if (combat.animT > 0) {
       const k = Math.sin(clamp(1 - combat.animT / 0.44, 0, 1) * Math.PI);
       if (combat.step === 2) {
@@ -6227,16 +7668,18 @@ export function createGame(
     hospital: "#ff5040", police: "#4a7dff",
   };
   function drawWorldMap(c: CanvasRenderingContext2D, w: number, h: number, zoom: number, panX: number, panY: number) {
-    const base = Math.min(w / 2380, h / 1380) * zoom;
-    c.fillStyle = "#10222c"; c.fillRect(0, 0, w, h);
+    const base = Math.min(w / 2620, h / 1620) * zoom;
+    const seaGrad = c.createLinearGradient(0, 0, 0, h);
+    seaGrad.addColorStop(0, "#0d3d54"); seaGrad.addColorStop(0.55, "#0a3049"); seaGrad.addColorStop(1, "#072638");
+    c.fillStyle = seaGrad; c.fillRect(0, 0, w, h);
     c.save();
     c.translate(w / 2 + panX, h / 2 + panY);
     c.scale(base, base);
-    c.translate(650, 170); // the whole country: coast to Lake Victoria
+    c.translate(590, 90); // the whole country: Mtwara to Kagera, Zanzibar offshore
     // land and sea
-    c.fillStyle = "#14586e"; c.fillRect(-1820, -840, 2420, 1360);
+    c.fillStyle = "#0d4258"; c.fillRect(-1950, -920, 2750, 1700);
     drawStage8Land(c);
-    c.fillStyle = "#2b3942"; c.fillRect(-185, -185, 318, 370);
+    c.fillStyle = "#22313c"; c.fillRect(-185, -185, 318, 370);
     c.fillRect(-185, 174, 346, 126);            // Kigamboni
     c.fillRect(54, -262, 86, 92);               // Msasani
     c.fillStyle = "#cbb483"; c.fillRect(116, -262, 19, 562);
@@ -6253,18 +7696,24 @@ export function createGame(
     c.fillStyle = "#22272d"; c.fillRect(-168, 243.5, 216, 17);
     c.strokeStyle = "#e8e4d8"; c.lineWidth = 1.4; c.setLineDash([8, 7]);
     c.beginPath(); c.moveTo(-164, 252); c.lineTo(44, 252); c.stroke(); c.setLineDash([]);
-    c.fillStyle = "#33473a"; c.fillRect(-116, 64, 52, 52); c.fillRect(8, -112, 44, 44);
+    c.fillStyle = "#274d33"; c.fillRect(-116, 64, 52, 52); c.fillRect(8, -112, 44, 44);
     c.fillStyle = "#6e5a36"; c.fillRect(MARKET.x0, MARKET.z0, 42, 42);
     c.fillStyle = "#46525c"; c.fillRect(69, 129, 62, 52); // port yard
-    // roads
-    c.strokeStyle = "#c7d0d8"; c.lineCap = "round";
-    for (const x of V_ROADS) { c.lineWidth = 13; c.beginPath(); c.moveTo(x, -178); c.lineTo(x, 178); c.stroke(); }
-    c.lineWidth = 18; c.beginPath(); c.moveTo(BOULEVARD_X, -178); c.lineTo(BOULEVARD_X, 178); c.stroke();
-    for (const z of H_ROADS) { c.lineWidth = 13; c.beginPath(); c.moveTo(-178, z); c.lineTo(120, z); c.stroke(); }
-    c.lineWidth = 10; c.beginPath(); c.moveTo(110, BRIDGE_Z); c.lineTo(205, BRIDGE_Z); c.stroke();
-    c.lineWidth = 13; c.beginPath(); c.moveTo(107, 172); c.lineTo(107, 254); c.stroke();
-    c.beginPath(); c.moveTo(107, -242); c.lineTo(107, -172); c.stroke();
-    c.lineWidth = 11; c.beginPath(); c.moveTo(-70, 230); c.lineTo(112, 230); c.stroke();
+    // roads: casing, pale fill, gold boulevard
+    c.lineCap = "round"; c.lineJoin = "round";
+    const cityRoads = (style: string, grow: number, boulevard: string) => {
+      c.strokeStyle = style;
+      for (const x of V_ROADS) { c.lineWidth = 13 + grow; c.beginPath(); c.moveTo(x, -178); c.lineTo(x, 178); c.stroke(); }
+      for (const z of H_ROADS) { c.lineWidth = 13 + grow; c.beginPath(); c.moveTo(-178, z); c.lineTo(120, z); c.stroke(); }
+      c.lineWidth = 10 + grow; c.beginPath(); c.moveTo(110, BRIDGE_Z); c.lineTo(205, BRIDGE_Z); c.stroke();
+      c.lineWidth = 13 + grow; c.beginPath(); c.moveTo(107, 172); c.lineTo(107, 254); c.stroke();
+      c.beginPath(); c.moveTo(107, -242); c.lineTo(107, -172); c.stroke();
+      c.lineWidth = 11 + grow; c.beginPath(); c.moveTo(-70, 230); c.lineTo(112, 230); c.stroke();
+      c.strokeStyle = boulevard; c.lineWidth = 18 + grow;
+      c.beginPath(); c.moveTo(BOULEVARD_X, -178); c.lineTo(BOULEVARD_X, 178); c.stroke();
+    };
+    cityRoads("#10161d", 3.6, "#10161d");
+    cityRoads("#c9d4dd", 0, "#e6cf8e");
     // MV Bongoyo's real route, dashed over the sea she actually sails
     c.strokeStyle = "rgba(120,220,255,0.85)"; c.lineWidth = 2.2; c.setLineDash([7, 6]);
     c.beginPath(); c.moveTo(170, 54);
@@ -6273,7 +7722,7 @@ export function createGame(
     c.stroke(); c.setLineDash([]);
     c.fillStyle = "#ffffff"; c.beginPath(); c.arc(ferry7.x, ferry7.z, 4.4, 0, 7); c.fill();
     c.fillStyle = "#14586e"; c.font = "900 7px Archivo, Arial"; c.textAlign = "center";
-    c.fillText("⛴", ferry7.x, ferry7.z + 0.4);
+    c.fillText("F", ferry7.x, ferry7.z + 0.4);
     c.strokeStyle = "rgba(245,215,110,0.8)"; c.lineWidth = 1.2; c.setLineDash([5, 5]);
     for (const x of [...V_ROADS, BOULEVARD_X]) { c.beginPath(); c.moveTo(x, -178); c.lineTo(x, 178); c.stroke(); }
     c.setLineDash([]);
@@ -6302,6 +7751,17 @@ export function createGame(
       c.strokeText(text, x, z); c.fillStyle = color; c.fillText(text, x, z);
     };
     drawStage8Labels(c, label, base);
+    // every region named where it really is
+    for (const t of TOWNS12) {
+      c.fillStyle = "#fcd116"; c.strokeStyle = "rgba(5,10,15,0.9)"; c.lineWidth = 1.6;
+      c.beginPath(); c.arc(t.x, t.z, 4.6, 0, 7); c.fill(); c.stroke();
+      label(t.name.toUpperCase(), t.x, t.z - 13, 12.5, "#ffffff");
+      label(t.region, t.x, t.z + 15, 8.5, "rgba(255,233,168,0.9)", 800);
+    }
+    label("TANZANIA", -980, -330, 34, "rgba(255,255,255,0.16)");
+    label("Bahari ya Hindi", 300, -60, 13, "rgba(190,230,250,0.75)", 800);
+    label("Ziwa Tanganyika", -1760, 190, 10, "rgba(160,220,250,0.85)", 800);
+    label("Ziwa Nyasa", -760, 640, 10, "rgba(160,220,250,0.85)", 800);
     label("POSTA MPYA", -95, -122, 17);
     label("UPANGA", 30, -145, 15);
     label("KARIAKOO", 30, 30, 16, "#f5d76e");
@@ -6319,12 +7779,12 @@ export function createGame(
     label("Matumbawe · helipad · utulivu", 390, 94, 8.5, "#d8f0e2", 800);
     label("Fungu Yasini", 300, 242, 10, "#ffe9a8");
     label("KIGAMBONI", -20, 196, 15);
-    label("✈ Uwanja wa Ndege", -60, 238, 9.5, "#a8c4ff");
+    label("Uwanja wa Ndege", -60, 238, 9.5, "#a8c4ff");
     label("MSASANI", 92, -236, 12);
-    label("⛵ Marina", 146, 6, 9, "#8ff2dd");
-    label("⛴ Gati la Pwani", 152, 66, 9, "#aee2f2");
-    label("🎣 Soko la Samaki", 152, 116, 9, "#8ff2cd");
-    label("🏖 Coco Beach", 148, -30, 9, "#ffe9a8");
+    label("Marina", 146, 6, 9, "#8ff2dd");
+    label("Gati la Pwani", 152, 66, 9, "#aee2f2");
+    label("Soko la Samaki", 152, 116, 9, "#8ff2cd");
+    label("Coco Beach", 148, -30, 9, "#ffe9a8");
     label("Miamba ya Matumbawe", 262, -104, 8.5, "rgba(160,240,240,0.9)", 800);
     label("Mabaki", 238, 172, 8.5, "rgba(200,230,250,0.85)", 800);
     // your boats and wings, wherever you left them
@@ -6337,7 +7797,7 @@ export function createGame(
     const bank = buildingRecs.find((r) => r.kind === "bank");
     if (bank) label("$ Benki ya Bongo", bank.x, bank.z - 10, 9, "#8ff2cd");
     const clothes = buildingRecs.find((r) => r.kind === "clothes");
-    if (clothes) label("👕 Kariakoo Fashion", clothes.x, clothes.z + 11, 8.5, "#ffc2dd");
+    if (clothes) label("Kariakoo Fashion", clothes.x, clothes.z + 11, 8.5, "#ffc2dd");
     const hotel = buildingRecs.filter((r) => r.kind === "hotel").sort((a, b) => b.h - a.h)[0];
     if (hotel) label(hotel.name, hotel.x, hotel.z - 11, 8.5, "#aee2f2");
     // street names along their streets
@@ -6362,11 +7822,11 @@ export function createGame(
       if (base > 0.55) for (const r of buildingRecs) {
         const m: Record<string, [string, string]> = {
           bank: ["$", "#0a5c3d"], hospital: ["✚", "#a81e14"], police: ["P", "#1d3a8e"],
-          supermarket: ["🛒", "#8a6a10"], clothes: ["👕", "#8e2a5e"], restaurant: ["🍽", "#9a4a08"],
+          supermarket: ["M", "#8a6a10"], clothes: ["V", "#8e2a5e"], restaurant: ["R", "#9a4a08"],
           hotel: ["H", "#12607e"],
         };
-        const q = m[r.kind] ?? (r.shopType === "garage" || r.shopType === "customs" ? ["🔧", "#33404a"] as [string, string]
-          : r.kind === "shop" ? ["🛍", "#8a6a10"] as [string, string] : null);
+        const q = m[r.kind] ?? (r.shopType === "garage" || r.shopType === "customs" ? ["G", "#33404a"] as [string, string]
+          : r.kind === "shop" ? ["D", "#8a6a10"] as [string, string] : null);
         if (q) { c.fillStyle = "#fff"; icon(q[0], r.x, r.z, q[1]); c.fillStyle = "#fff"; }
       }
       for (const mk of markersNow) {
@@ -6376,9 +7836,14 @@ export function createGame(
       if (wpRoute11.length > 1 && waypoint11) {
         c.strokeStyle = "rgba(6,40,70,.95)"; c.lineWidth = 6; c.lineJoin = "round"; c.lineCap = "round";
         c.beginPath(); wpRoute11.forEach((p, i) => i === 0 ? c.moveTo(p.x, p.z) : c.lineTo(p.x, p.z)); c.stroke();
+        c.strokeStyle = "rgba(56,182,255,0.35)"; c.lineWidth = 7;
+        c.beginPath(); wpRoute11.forEach((p, i) => i === 0 ? c.moveTo(p.x, p.z) : c.lineTo(p.x, p.z)); c.stroke();
         c.strokeStyle = "#38b6ff"; c.lineWidth = 3.4;
         c.beginPath(); wpRoute11.forEach((p, i) => i === 0 ? c.moveTo(p.x, p.z) : c.lineTo(p.x, p.z)); c.stroke();
-        icon("📍", waypoint11.x, waypoint11.z, "#38b6ff");
+        c.strokeStyle = "rgba(255,255,255,0.9)"; c.lineWidth = 1.1; c.setLineDash([2.5, 6]);
+        c.beginPath(); wpRoute11.forEach((p, i) => i === 0 ? c.moveTo(p.x, p.z) : c.lineTo(p.x, p.z)); c.stroke();
+        c.setLineDash([]);
+        icon("◆", waypoint11.x, waypoint11.z, "#38b6ff");
         label(`${waypoint11.name} · ${Math.round(Math.hypot(waypoint11.x - state.x, waypoint11.z - state.z))} m`, waypoint11.x, waypoint11.z - 15, 10, "#aee2ff");
       }
       if (objective) icon("◆", objective.x, objective.z, objective.color);
@@ -6624,6 +8089,12 @@ export function createGame(
     airstrip: { x: -18, z: 238, h: Math.PI / 2, name: "Uwanja wa Ndege — Kigamboni strip" },
     helipad: { x: 58, z: 230, h: 0, name: "Helipad ya Kigamboni" },
     ...LOCS8,
+    tangaTown: { x: -260, z: -430, h: 0, name: "Tanga" },
+    moshiTown: { x: -640, z: -660, h: 0, name: "Moshi — Kilimanjaro" },
+    mbeyaTown: { x: -1040, z: 420, h: 0, name: "Mbeya" },
+    zanzibarTown: { x: 430, z: -260, h: 0, name: "Mji Mkongwe — Zanzibar" },
+    kibahaTown: { x: -380, z: -40, h: 0, name: "Kibaha" },
+    mwanzaTown: { x: -1520, z: -400, h: 0, name: "Mwanza — Kirumba" },
   };
   const locOf = (k?: string): Loc4 => LOCS[k ?? ""] ?? LOCS.boulevard as Loc4;
 
@@ -6729,6 +8200,41 @@ export function createGame(
 
   // ---------------- guns: models, ballistics, combat ----------------
   function gunModel(id: string): THREE.Group {
+    // 1.2: real Quaternius Ultimate Guns (CC0) — a pistol is a pistol,
+    // the sniper carries its own scope, nothing is a recoloured blaster.
+    // Panga and rungu stay hand-made; no pack ships Tanzanian melee.
+    const REAL12: Record<string, [string, number]> = {
+      pistol: ["gun-pistol", 0.34], revolver: ["gun-revolver", 0.4],
+      smg: ["gun-smg", 0.72], shotgun: ["gun-shotgun", 0.98],
+      rifle: ["gun-assault", 0.95], carbine: ["gun-carbine", 0.82],
+      lmg: ["gun-bullpup", 1.02], sniper: ["gun-sniper", 1.22],
+    };
+    const real = REAL12[id];
+    if (real) {
+      const m = cloneModel(real[0], { raw: true });
+      if (m) {
+        const size = m.userData.size as THREE.Vector3;
+        const k = real[1] / Math.max(0.001, size.x);
+        m.scale.setScalar(k);
+        m.rotation.y = -Math.PI / 2;      // the pack aims +X; the game aims +Z
+        const wrap = new THREE.Group();
+        const holder = new THREE.Group();
+        // grip in the palm, barrel +Z, sights up; the skeleton
+        // attachment in people.ts does the aiming from here
+        holder.add(m); holder.position.set(0, -0.015, -0.01);
+        wrap.add(holder);
+        return wrap;
+      }
+    }
+    if (id === "grenade") {
+      const m = cloneModel("gun-grenade-a", { height: 0.17 });
+      if (m) {
+        const wrap = new THREE.Group(); const holder = new THREE.Group();
+        m.position.set(0, -0.06, 0.02); holder.add(m);
+        wrap.add(holder);
+        return wrap;
+      }
+    }
     const g = new THREE.Group();
     const dark = new THREE.MeshStandardMaterial({ color: 0x191d22, roughness: 0.42, metalness: 0.72 });
     const steel = new THREE.MeshStandardMaterial({ color: 0x3a4149, roughness: 0.3, metalness: 0.85 });
@@ -6832,17 +8338,21 @@ export function createGame(
     }
     const wrap = new THREE.Group();
     wrap.add(g);
-    wrap.rotation.x = Math.PI / 2;   // barrel along the forearm
-    g.position.set(0, 0.02, 0.02);
+    g.position.set(0, 0.01, 0);
     return wrap;
+  }
+  /** Put a prop on the real animated skeleton, with the old code rig
+   *  only as a fallback for the stone statue. */
+  function attachFig13(f: Figure, obj: THREE.Object3D, type: "gun"|"phone"|"back"|"handbag", side = 1) {
+    const actor = f.group.userData.actor12 as Actor12 | undefined;
+    if (actor?.attach13) actor.attach13(obj, type, side);
+    else { obj.position.set(0, -0.38, 0.03); (f.arms[1] as Figure["arms"][number]).el.add(obj); }
   }
   const playerGuns = new Map<string, THREE.Group>();
   for (const w of WEAPONS) {
     if (w.id === "fists") continue;
     const m = gunModel(w.id);
-    m.position.set(0, -0.38, 0.03);
     m.visible = false;
-    (arms[1] as (typeof arms)[number]).el.add(m);
     playerGuns.set(w.id, m);
   }
   // the loot bag: it is on your back until the polisi give up
@@ -6857,11 +8367,20 @@ export function createGame(
     const bills = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.07, 0.13),
       new THREE.MeshStandardMaterial({ color: 0x1e6b46, roughness: 0.7 }));
     bills.position.set(0.1, 0.24, 0); bills.rotation.z = 0.4; lootBag.add(bills);
-    lootBag.position.set(0, 0.34, -0.3);
+    const sling = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.022, 5, 18, Math.PI), cMat(0x14161a));
+    sling.position.set(0.02, 0.12, 0.1); sling.rotation.set(0.2, 0.35, 0.7); lootBag.add(sling);
     lootBag.visible = false;
-    torso.add(lootBag);
   }
   let bagCash = 0;
+  /** (Re)hang every player prop on the current character's skeleton —
+   *  called after character switches and outfit changes too. */
+  function hangPlayerProps13() {
+    if (!playerActor12?.attach13) return;
+    for (const m of playerGuns.values()) playerActor12.attach13(m, "gun", 1);
+    playerActor12.attach13(lootBag, "back", 1);
+    playerActor12.attach13(playerFig.phone, "phone", 1);
+  }
+  hangPlayerProps13();
   let hurtFlash = 0;
 
   // tracers, muzzle flash and sparks — all pooled
@@ -6932,6 +8451,53 @@ export function createGame(
     }
   }
 
+  // 1.2: tasteful blood — a brief dark puff and a fading ground pool.
+  // Pooled planes, no per-hit allocation, gone in seconds.
+  const bloodTex12 = canvasTex(128, 128, (c) => {
+    const g = c.createRadialGradient(64, 64, 4, 64, 64, 62);
+    g.addColorStop(0, "rgba(88,8,10,0.85)"); g.addColorStop(0.55, "rgba(70,6,8,0.55)");
+    g.addColorStop(1, "rgba(60,4,6,0)");
+    c.fillStyle = g; c.beginPath(); c.arc(64, 64, 62, 0, 7); c.fill();
+    c.fillStyle = "rgba(80,8,10,0.5)";
+    for (const [x, y, r] of [[30, 44, 13], [96, 78, 16], [70, 26, 9], [44, 94, 11]] as const) {
+      c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
+    }
+  });
+  const bloodPools12: { m: THREE.Mesh; t: number }[] = [];
+  for (let i = 0; i < 22; i++) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.7),
+      new THREE.MeshBasicMaterial({ map: bloodTex12, transparent: true, opacity: 0, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2; m.position.y = 0.03; m.visible = false; m.renderOrder = 2;
+    scene.add(m); bloodPools12.push({ m, t: 0 });
+  }
+  let bloodI12 = 0;
+  function bloodPool12(x: number, z: number) {
+    if (settings.reduceFlash) return;
+    const b = bloodPools12[bloodI12++ % bloodPools12.length] as (typeof bloodPools12)[number];
+    b.m.position.set(x, 0.03, z); b.m.rotation.z = R() * 6.28;
+    const sc = RI(0.8, 1.5); b.m.scale.set(sc, sc, 1);
+    b.m.visible = true; b.t = 26;
+    (b.m.material as THREE.MeshBasicMaterial).opacity = 0.9;
+  }
+  function bloodPuff12(x: number, y: number, z: number) {
+    if (settings.reduceFlash) return;
+    for (let i = 0; i < 6; i++) {
+      const p = sparkParts[sparkI++ % SPARK_N] as (typeof sparkParts)[number];
+      p.x = x; p.y = y; p.z = z; p.life = RI(0.2, 0.45);
+      const a = R() * 6.28;
+      p.vx = Math.sin(a) * RI(0.4, 1.4); p.vz = Math.cos(a) * RI(0.4, 1.4); p.vy = RI(0.2, 1.1);
+    }
+    if (R() < 0.5) bloodPool12(x + RI(-0.4, 0.4), z + RI(-0.4, 0.4));
+  }
+  function updateBlood12(dt: number) {
+    for (const b of bloodPools12) {
+      if (!b.m.visible) continue;
+      b.t -= dt;
+      if (b.t <= 0) { b.m.visible = false; continue; }
+      (b.m.material as THREE.MeshBasicMaterial).opacity = Math.min(0.9, b.t / 6);
+    }
+  }
+
   // ---------------- combatants: Kifaru's boys, armed polisi, thugs ----------------
   interface Fighter {
     fig: Figure; x: number; z: number; heading: number; hp: number; maxHp: number;
@@ -6960,8 +8526,7 @@ export function createGame(
         shades: (kind === "kifaru" || kind === "posta" || kind === "swat") && R() < 0.6,
       });
     const gun = gunModel(kind === "police" || kind === "swat" ? "rifle" : RP(["pistol", "smg", "pistol"]));
-    gun.position.set(0, -0.38, 0.03);
-    (fig.arms[1] as Figure["arms"][number]).el.add(gun);
+    attachFig13(fig, gun, "gun", 1);
     const bar = new THREE.Sprite(new THREE.SpriteMaterial({ map: barTex, color: 0xff5040, transparent: true, depthWrite: false }));
     bar.scale.set(1.1, 0.11, 1); bar.position.y = 2.2; bar.visible = false;
     fig.group.add(bar);
@@ -7004,8 +8569,12 @@ export function createGame(
   const clearFighters = () => { for (const f of fighters) { f.active = false; f.fig.group.visible = false; } };
   const liveFighters = () => fighters.filter((f) => f.active && f.state !== "down" && f.state !== "flee");
 
-  function damagePlayer(n: number) {
+  function damagePlayer(n: number, fromX?: number, fromZ?: number) {
     if (fate || cutscene) return;
+    if (fromX !== undefined && fromZ !== undefined) {
+      dmgDirA = wrapAngle(Math.atan2(fromX - state.x, fromZ - state.z) - state.camYaw);
+      dmgMarkT = 1;
+    }
     let dmg = n * diff10().damage;
     if (s4.armor > 0) {
       const absorbed = Math.min(s4.armor, dmg * 0.72);
@@ -7020,15 +8589,18 @@ export function createGame(
 
   // ---------------- the player's guns ----------------
   let fireCd = 0, reloadT = 0, recoil = 0, aimingNow = false, crouchOn = false;
+  // 1.2 combat feedback: hitmarker, kill marker, damage direction,
+  // gun-draw and loot-pickup animation timers (all 1 -> 0 decays)
+  let hitMarkT = 0, killMarkT = 0, dmgDirA = 0, dmgMarkT = 0, drawT = 0, lootT = 0;
   let lockTarget: { kind: string; x: number; z: number; ref: Fighter | Npc } | null = null;
   let aimHeldMouse = false;
   const curWeapon = () => weaponById(s4.weapon);
   const curAmmo = () => s4.weapons[s4.weapon] ?? { mag: 0, reserve: 0 };
   function equip(id: string) {
     if (id !== "fists" && !s4.weapons[id]) return;
-    s4.weapon = id; reloadT = 0;
+    s4.weapon = id; reloadT = 0; drawT = 1;   // the gun comes up in his hands
     for (const [k, m] of playerGuns) m.visible = k === id;
-    if (id !== "fists") { audio.reloadSnd(); onToast(`${weaponById(id).icon} ${weaponById(id).name} · ${curAmmo().mag} / ${curAmmo().reserve}`); }
+    if (id !== "fists") { audio.reloadSnd(); onToast(`${weaponById(id).name} · ${curAmmo().mag} / ${curAmmo().reserve}`); }
   }
   function giveWeapon(id: string, ammo = 60) {
     const w = weaponById(id);
@@ -7118,6 +8690,7 @@ export function createGame(
         endD = bestD; endY = 1.25 + (R() - 0.5) * 0.4;
         hitKind = bestT.kind;
         burst(bestT.x, endY, bestT.z, 5, 2.4);
+        bloodPuff12(bestT.x, endY, bestT.z);
         applyBulletDamage(bestT.kind, bestT.ref, w.dmg * RI(0.85, 1.2), ang);
       } else if (carHit && carD < wallD) {
         endD = carD; endY = 0.9;
@@ -7133,7 +8706,7 @@ export function createGame(
       }
       tracer(mx, my, mz, state.x + Math.sin(ang) * endD, endY, state.z + Math.cos(ang) * endD);
     }
-    if (hitKind === "fighter" || hitKind === "npc" || hitKind === "officer") audio.hitMark();
+    if (hitKind === "fighter" || hitKind === "npc" || hitKind === "officer") { audio.hitMark(); hitMarkT = 1; }
     scareAround(state.x, state.z, 30, true);
     if (!missionState && !robState) {
       if (hitKind === "officer") addHeat(190, "Shooting an officer");
@@ -7148,7 +8721,8 @@ export function createGame(
       f.hp -= dmg; f.flinch = 0.35;
       f.x += Math.sin(ang) * 0.35; f.z += Math.cos(ang) * 0.35;
       if (f.hp <= 0 && f.state !== "down") {
-        f.state = "down"; f.t = 46; s4.downs++;
+        f.state = "down"; f.t = 46; s4.downs++; killMarkT = 1;
+        bloodPool12(f.x, f.z);
         f.fig.group.userData.deadSeed11 = Math.random() * 100;
         f.bar.visible = false;
         onFighterDown(f);
@@ -7160,6 +8734,7 @@ export function createGame(
     n.x += Math.sin(ang) * 0.6; n.z += Math.cos(ang) * 0.6;
     const c = collideCircle(n.x, n.z, 0.42); n.x = c.x; n.z = c.z;
     if (n.hp <= 0) {
+      killMarkT = 1; bloodPool12(n.x, n.z);
       // gunfire is not a timeout. They fall where they stand.
       knockPerson11(n, Math.sin(ang) * 2.4, Math.cos(ang) * 2.4, 0.6,
         n.role === "child" ? "serious" : "dead", "risasi");
@@ -7222,7 +8797,7 @@ export function createGame(
         state.vehicle.damage = clamp(state.vehicle.damage + 0.03, 0, 1);
         burst(tx, 1, tz, 7, 4);
         if (R() < 0.45) damagePlayer(RI(2, 5));
-      } else damagePlayer(f.kind === "swat" ? RI(7, 12) : f.kind === "police" ? RI(5, 9) : RI(4, 8));
+      } else damagePlayer(f.kind === "swat" ? RI(7, 12) : f.kind === "police" ? RI(5, 9) : RI(4, 8), f.x, f.z);
     } else {
       burst(tx, RI(0.2, 1.6), tz, 4, 3);
       if (R() < 0.3) audio.ricochet();
@@ -7252,7 +8827,7 @@ export function createGame(
         if (d > 1.6) { want = f.boss ? 4.6 : 4.0; moveX = state.x; moveZ = state.z; pose = "officer"; }
         else if (f.shootT <= 0 && !fate && !state.vehicle) {
           f.shootT = f.boss ? RI(0.75, 1.1) : RI(0.95, 1.5);
-          damagePlayer(f.boss ? RI(7, 12) : RI(4, 7));
+          damagePlayer(f.boss ? RI(7, 12) : RI(4, 7), f.x, f.z);
           audio.punch(0.9);
           pose = "fight";
         }
@@ -7331,30 +8906,14 @@ export function createGame(
   }
 
   // ---------------- voices with a cast ----------------
-  function speakAs(id: string, en: string, sw: string, showSub = true) {
+  function speakAs(id: string, en: string, sw: string, showSub = true, urgent = false) {
     const c = CAST[id];
-    if (showSub && settings.subtitles !== "off") {
+    if (showSub && subsWanted12()) {
       subtitle = { text: settings.subtitles === "en" ? en : sw, who: c?.name ?? id, t: clamp(1.6 + en.length / 17, 2.6, 6) };
     }
-    if (!settings.voices || !settings.sound) return;
-    try {
-      const synth = window.speechSynthesis;
-      if (!synth) return;
-      synth.cancel();
-      const u = new SpeechSynthesisUtterance(en);
-      u.lang = "en-GB";
-      const enVoices = voiceList.filter((v) => v.lang.toLowerCase().startsWith("en"));
-      const female = c?.female ?? false;
-      const wanted = enVoices.find((v) => female
-        ? /female|woman|zira|samantha|karen|moira|fiona|serena|aria|jenny|google uk english female/i.test(v.name)
-        : /male|man|david|daniel|alex|fred|george|ryan|google uk english male/i.test(v.name));
-      if (wanted) u.voice = wanted;
-      else if (enVoices.length) u.voice = enVoices[female ? Math.min(1, enVoices.length - 1) : 0] as SpeechSynthesisVoice;
-      u.pitch = c?.pitch ?? 1;
-      u.rate = c?.rate ?? 1;
-      u.volume = clamp(0.95 * settings.voiceVol, 0, 1);
-      synth.speak(u);
-    } catch { /* subtitles carry it */ }
+    speakingFaces.get(id)?.speak(en.length / 14);
+    if (id === s12.char) playerActor12?.speak?.(en.length / 14);
+    sayEnglish12(en, id, c?.female ?? false, c?.pitch ?? 1, c?.rate ?? 1, urgent);
   }
 
   // ---------------- cutscenes ----------------
@@ -7398,7 +8957,7 @@ export function createGame(
     lid.position.set(0.3, 0.72, -0.55); lid.rotation.x = -0.9; crate.add(lid);
     for (let i = 0; i < 3; i++) {
       const g = gunModel(i === 1 ? "rifle" : "smg");
-      g.rotation.set(0, Math.PI / 2, 0); g.scale.setScalar(0.9);
+      g.rotation.set(-Math.PI/2+0.12, 0, Math.PI / 2); g.scale.setScalar(0.9);
       g.position.set(-0.35 + i * 0.35, 0.66, 0);
       crate.add(g);
     }
@@ -7487,7 +9046,7 @@ export function createGame(
       return;
     }
     cutscene.dur = l.dur ?? clamp(1.7 + l.en.length / 14.5, 2.6, 7.5);
-    speakAs(l.who, l.en, l.sw, false);
+    speakAs(l.who, l.en, l.sw, false, true);
     if (l.act === "kiss") audio.kissSnd();
     if (l.act === "hug") audio.loveChime();
     if (l.pose === "celebrate" || l.pose === "dance") audio.crowdCheer();
@@ -8495,6 +10054,7 @@ export function createGame(
       unlocks: m.replay ? "Replay complete. Kariakoo still tells it your way." : def.unlocks ?? "",
     };
     // the city reacts to what you just did
+    unlockCheck12();
     const next = MISSIONS[s4.mission];
     if (next && first) {
       setTimeout(() => sendSms(next.giver, `${next.title} — ${next.brief.sw}`), 6000);
@@ -8771,7 +10331,7 @@ export function createGame(
     if (kind === "delivery") {
       const [a, b] = pick2() as [Loc4, Loc4];
       jobState = {
-        kind, stage: 0, stops: [locOf("mamaLishe"), a, b], pay: 45000, timer: 0, timerMax: 0,
+        kind, stage: 0, stops: [locOf("mamaLishe"), a, b], pay: 19000, timer: 0, timerMax: 0,
         passenger: "", label: "Mama Nia's deliveries",
       };
       setObjective(locOf("mamaLishe").x, locOf("mamaLishe").z, "Collect the pilau from Mama Nia", "Chukua pilau kwa Mama Nia", "#7be495");
@@ -8785,7 +10345,7 @@ export function createGame(
       setObjective(a.x, a.z, `Pick up ${jobState.passenger} — ${a.name}`, "Mchukue abiria", "#fcd116");
     } else if (kind === "daladala") {
       const stops = ["daladalaStendi", "kariakoo", "garden", "posta", "boulevard"].map((k) => locOf(k));
-      jobState = { kind, stage: 0, stops, pay: 80000, timer: 0, timerMax: 0, passenger: "Abiria 30", label: "Daladala route" };
+      jobState = { kind, stage: 0, stops, pay: 33500, timer: 0, timerMax: 0, passenger: "Abiria 30", label: "Daladala route" };
       const v = missionCar("daladala");
       v.group.position.set(6.2, 0, 16); v.heading = 0; v.group.rotation.set(0, 0, 0);
       v.group.visible = true; v.occupant = false; v.vx = 0; v.vz = 0;
@@ -8807,7 +10367,7 @@ export function createGame(
     } else {
       const [a, b] = pick2() as [Loc4, Loc4];
       jobState = {
-        kind: "boda", stage: 0, stops: [a, b], pay: 60000, timer: 0, timerMax: 0,
+        kind: "boda", stage: 0, stops: [a, b], pay: 25000, timer: 0, timerMax: 0,
         passenger: "", label: "Boda courier — urgent parcel",
       };
       setObjective(a.x, a.z, `Collect the parcel — ${a.name}`, "Chukua kifurushi", "#ff8a5e");
@@ -9087,6 +10647,85 @@ export function createGame(
     }
     const a5 = stage5Action();
     if (a5) return a5;
+    // hang out with one of the other lives
+    if (!state.vehicle && !hangout12) {
+      for (const c of CHARS12) {
+        if (c.id === s12.char) continue;
+        const rec = charFigs12.get(c.id);
+        if (rec && Math.hypot(rec.x - state.x, rec.z - state.z) < 3.6) {
+          return {
+            label: `Tumia muda na ${c.name} — hang out`,
+            icon: "♥",
+            run: () => {
+              hangout12 = { id: c.id, t: 90 };
+              s12.hangouts++;
+              s12.friendship[c.id] = (s12.friendship[c.id] ?? 0) + 1;
+              speakAs(c.id, c.id === "deo" ? "Finally! I thought the city ate you. Walk with me, tell me everything."
+                : c.id === "neema" ? "You came. Good. Walk with me — I have ideas and you have ears."
+                : c.id === "omari" ? "Cousin! The lake sent you. Walk, we talk business and family."
+                : "Walk with me a while.", "", false, true);
+              onToast(`Unatembea na ${c.name} — urafiki ${s12.friendship[c.id]}.`);
+            },
+          };
+        }
+      }
+    }
+    // regional work: carry a parcel across town, honest money
+    if (!regionJob12 && !objective && !state.vehicle) {
+      for (const t of TOWNS12) {
+        if (Math.hypot(t.x - 30 - state.x, t.z - 7 - state.z) < 8) {
+          return {
+            label: `Kazi ya ${t.region} — beba mzigo · TZS ${t.pay.toLocaleString("en-US")}`,
+            icon: "💼",
+            run: () => {
+              const tx = t.x + RI(-26, 30), tz = t.z + RI(10, 18) * (R() > 0.5 ? 1 : -1);
+              regionJob12 = { town: t, x: tx, z: tz };
+              setObjective(tx, tz, `Deliver the parcel in ${t.name}`, `Peleka mzigo ${t.name} — fuata alama`, "#7be495");
+              onToast(`Mzigo umechukuliwa ${t.name}. Peleka kwa alama ya kijani.`);
+            },
+          };
+        }
+      }
+    }
+    // 1.2: search the fallen — gun, money and whatever they carried
+    if (!state.vehicle) {
+      const lootOf = (kind: string, fig: Figure) => ({
+        label: kind === "officer" ? "Chunguza polisi aliyeanguka — search him"
+          : kind === "fighter" ? "Chunguza mwili — search the body"
+          : "Msaada / chunguza — check on them",
+        icon: "loot",
+        run: () => {
+          fig.group.userData.looted12 = true; lootT = 1;
+          const cash = Math.round(RI(kind === "npc" ? 800 : 6000, kind === "officer" ? 28000 : 22000) / 500) * 500;
+          state.cash += cash;
+          let extra = "";
+          if (kind === "officer") {
+            if (!s4.weapons.pistol) { giveWeapon("pistol", 45); extra = " · Bastola yake imekuwa yako"; }
+            else { s4.weapons.pistol.reserve += 30; extra = " · risasi 30 za bastola"; }
+            addHeat(70, "Looting a fallen officer");
+          } else if (kind === "fighter") {
+            const cur = s4.weapons[s4.weapon];
+            if (cur) { cur.reserve += 24; extra = ` · risasi 24`; }
+            if (R() < 0.4) { addItem("soda"); extra += " · soda baridi"; }
+          } else if (R() < 0.5) { addItem(R() < 0.5 ? "chips_plain" : "maji"); extra = " · chakula kidogo mfukoni"; }
+          audio.pickup?.();
+          onToast(`Umechukua TZS ${cash.toLocaleString("en-US")}${extra}`);
+          scareAround(state.x, state.z, 12, false);
+        },
+      });
+      for (const f of fighters) {
+        if (f.active && f.state === "down" && !f.fig.group.userData.looted12
+          && Math.hypot(f.x - state.x, f.z - state.z) < 2.7) return lootOf("fighter", f.fig);
+      }
+      for (const o of officers) {
+        if (o.active && o.state === "down" && !o.fig.group.userData.looted12
+          && Math.hypot(o.x - state.x, o.z - state.z) < 2.7) return lootOf("officer", o.fig);
+      }
+      for (const n of npcs) {
+        if (n.active && n.state === "down" && !n.fig.group.userData.looted12
+          && Math.hypot(n.x - state.x, n.z - state.z) < 2.7) return lootOf("npc", n.fig);
+      }
+    }
     // robbing needs a gun in your hand, which is only fair
     const t = nearRobTarget();
     if (t && !robState && !jobState) {
@@ -9123,7 +10762,7 @@ export function createGame(
       : [{ en: "Baraka. The city is talking about you again.", sw: "Baraka. Mji unazungumza kukuhusu tena." }];
     callState = { who: id, lines, idx: 0, t: 0 };
     const first = lines[0] as (typeof lines)[number];
-    setTimeout(() => speakAs(id, first.en, first.sw, false), 700);
+    setTimeout(() => speakAs(id, first.en, first.sw, false, true), 700);
     if (girl) addLove(id, 1);
     return { ok: true, msg: `📞 ${c.name}` };
   }
@@ -9190,6 +10829,9 @@ export function createGame(
   function updateStage4(dt: number) {
     s4.clock += dt / 75;
     hurtFlash = Math.max(0, hurtFlash - dt * 2.4);
+    hitMarkT = Math.max(0, hitMarkT - dt * 4.5); killMarkT = Math.max(0, killMarkT - dt * 2.2);
+    dmgMarkT = Math.max(0, dmgMarkT - dt * 1.6); drawT = Math.max(0, drawT - dt * 2.4);
+    lootT = Math.max(0, lootT - dt * 1.5);
     fireCd -= dt; recoil *= Math.exp(-9 * dt);
     // particles and tracers always finish their lives
     for (const t of tracers) if (t.t > 0) { t.t -= dt; (t.line.material as THREE.LineBasicMaterial).opacity = clamp(t.t / 0.09, 0, 1) * 0.95; if (t.t <= 0) t.line.visible = false; }
@@ -9260,7 +10902,9 @@ export function createGame(
     }
     // ---- how Baraka holds himself ----
     if (!state.vehicle) {
-      if (reloadT > 0) animateFig(playerFig, state.animPhase, state.animBlend * 0.5, "reload", elapsed, false);
+      if (lootT > 0.25) animateFig(playerFig, state.animPhase, 0, "pay", elapsed, false);
+      else if (drawT > 0.3) animateFig(playerFig, state.animPhase, state.animBlend * 0.4, "reload", elapsed, false);
+      else if (reloadT > 0) animateFig(playerFig, state.animPhase, state.animBlend * 0.5, "reload", elapsed, false);
       else if (aimingNow) {
         animateFig(playerFig, state.animPhase, state.animBlend * 0.55,
           crouchOn ? "cover" : w.id === "pistol" ? "aim" : "aimRifle", elapsed, false);
@@ -9302,6 +10946,7 @@ export function createGame(
     }
 
     updateFighters(dt);
+    updateExtras12(dt);
     updateStage5(dt);
     updateStage6(dt);
     updateRace(dt);
@@ -9364,7 +11009,7 @@ export function createGame(
       if (line && callState.t > clamp(2 + line.en.length / 15, 3, 7)) {
         callState.idx++; callState.t = 0;
         const next = callState.lines[callState.idx];
-        if (next) speakAs(callState.who, next.en, next.sw, false);
+        if (next) speakAs(callState.who, next.en, next.sw, false, true);
         else callState = null;
       }
     }
@@ -9410,12 +11055,14 @@ export function createGame(
     const timerMax = missionState?.timerMax || jobState?.timerMax || 0;
     return {
       objective: objective?.en ?? "", objectiveSub: objective?.sw ?? "",
-      missionTitle: missionState?.def.title ?? (dateState ? `❤️ ${(CAST[dateState.girl] as (typeof CAST)[string]).name}` : jobState?.label ?? raceState?.def.name ?? ""),
+      missionTitle: missionState?.def.title ?? (dateState ? `Miadi · ${(CAST[dateState.girl] as (typeof CAST)[string]).name}` : jobState?.label ?? raceState?.def.name ?? ""),
       objDist: objective ? Math.round(Math.hypot(objective.x - state.x, objective.z - state.z)) : 0,
       objDir: objective ? wrapAngle(Math.atan2(objective.x - state.x, objective.z - state.z) - state.camYaw) : 0,
       timer: Math.max(0, timer), timerMax,
       weapon: s4.weapon, mag: curAmmo().mag, reserve: curAmmo().reserve, armor: s4.armor,
       aiming: aimingNow, locked: !!lockTarget, crouch: crouchOn, reloading: reloadT > 0,
+      hitT: hitMarkT, killT: killMarkT, dmgDir: dmgDirA, dmgT: dmgMarkT,
+      spreadPx: Math.round(clamp(6 + curWeapon().spread * 850 * (aimingNow ? 0.55 : 2.4) * (state.speed2d > 3 ? 1.8 : 1) + recoil * 13, 5, 44)),
       weapons: { ...s4.weapons },
       action: nearAction?.label ?? "", actionIcon: nearAction?.icon ?? "",
       cutscene: cutscene ? {
@@ -9587,8 +11234,7 @@ export function createGame(
       kanga: i === 1 ? 1 : undefined,
     });
     const gun = gunModel(i === 0 ? "smg" : "pistol");
-    gun.position.set(0, -0.38, 0.03);
-    (fig.arms[1] as Figure["arms"][number]).el.add(gun);
+    attachFig13(fig, gun, "gun", 1);
     fig.group.add(namePlate(CREW_NAMES[i] as string, "#fcd116"));
     fig.group.visible = false;
     scene.add(fig.group);
@@ -10638,8 +12284,28 @@ export function createGame(
       addWheels(kind === "bus" || kind === "fire" ? [d.len*0.34,-d.len*0.32] : [d.len*0.36,-d.len*0.34], kind==="bus"||kind==="fire"?0.5:0.44, d.w/2-0.08);
       lights(d.len/2+0.07,-d.len/2-0.05,0.92);
     }
-    return { group:g,name:d.name,heading:0,vx:0,vz:0,wheels,steerVis:0,len:d.len,radius:d.w*0.62,maxSpeed:d.max,accel:d.acc,grip:d.grip,damage:0,headMats,tailMats,
+    const v: Vehicle = { group:g,name:d.name,heading:0,vx:0,vz:0,wheels,steerVis:0,len:d.len,radius:d.w*0.62,maxSpeed:d.max,accel:d.acc,grip:d.grip,damage:0,headMats,tailMats,
       hood:new THREE.Vector3(0,1.2,d.len/2-0.6),enginePitch:d.pitch,isBike:false,kind6:kind,paintMat:paint,fuel6:74,lightbar };
+    const UTIL12: Record<string, [string, number | undefined]> = {
+      bus: ["veh-bus", undefined], ambulance: ["car-ambulance", undefined],
+      fire: ["car-firetruck", undefined], tow: ["rcar-pickup", undefined],
+    };
+    const util = UTIL12[kind];
+    if (util) {
+      const bar = lightbar;   // the lightbar is built from code meshes; keep it lit
+      applyVehicle12(v, util[0], d.h + 0.25, util[1], d.w * 1.02);
+      if (bar) g.traverse((n) => {
+        if (n instanceof THREE.Mesh && (n.material === bar.red || n.material === bar.blue)) n.visible = true;
+        if (n instanceof THREE.Sprite) n.visible = true;
+      });
+      for (const sx of [-1, 1]) {
+        const board = signPlane12(d.label, d.sub, kind === "ambulance" ? "#f4f4f0" : "#17202a", kind === "ambulance" ? "#b81d14" : "#ffffff", Math.min(5.4, d.len * 0.72), 0.9);
+        board.position.set(sx * (d.w / 2 + 0.04), 1.85, -0.3); board.rotation.y = sx * Math.PI / 2;
+        if (sx < 0) board.scale.x = -1;
+        g.add(board);
+      }
+    }
+    return v;
   }
   function utilityVehicle6(kind: string) {
     let v = utility6.get(kind);
@@ -10662,6 +12328,7 @@ export function createGame(
     v.grip = v.base6.grip * (1 + rec.tyres * 0.13);
     const paint = PAINTS.find((p) => p[0] === rec.paint) ?? PAINTS[9] as (typeof PAINTS)[number];
     const fin = FINISHES.find((f) => f.id === rec.finish) ?? FINISHES[0] as (typeof FINISHES)[number];
+    if (v.group.userData.model12) setModelPaint(v.group.userData.model12 as THREE.Group, paint[3]);
     if (v.paintMat) { v.paintMat.color.set(paint[3]); v.paintMat.roughness = fin.rough; v.paintMat.clearcoat = fin.clear; v.paintMat.metalness = fin.metal; v.paintMat.needsUpdate = true; }
     if (v.mods6) { v.group.remove(v.mods6); }
     const mods = new THREE.Group(); v.mods6 = mods; v.group.add(mods);
@@ -10904,8 +12571,18 @@ export function createGame(
   }
   function updateStage6(dt:number){
     const v=state.vehicle;
-    // original synthesized radio: drums, bass and melody per station
-    if(v&&s6.radioOn&&settings.sound&&!cutscene){
+    // Real CC songs drive the music stations; the talk station keeps
+    // its synthesized bed, and hosts still talk over everything.
+    const stNow=RADIO[s6.radio] as (typeof RADIO)[number];
+    const realSongs = !!STATION_TRACKS[stNow.id] || stNow.id==="yangu";
+    if(v&&s6.radioOn&&settings.sound&&!cutscene&&realSongs){
+      radioPlayer13.setVolume(settings.musicVol*0.9);
+      if(radioPlayer13.station!==stNow.id || radioPlayer13.el?.paused){
+        void radioPlayer13.play(stNow.id).then((t)=>{ if(t) radioTrack=t; else if(stNow.id==="yangu") radioTrack="Ongeza nyimbo — Settings → Muziki"; });
+      } else if(radioPlayer13.title) radioTrack=radioPlayer13.title;
+      radioTalkT-=dt; if(radioTalkT<=0)announceRadio6();
+    } else radioPlayer13.pause();
+    if(v&&s6.radioOn&&settings.sound&&!cutscene&&!realSongs){
       const st=RADIO[s6.radio] as (typeof RADIO)[number];
       radioT-=dt; radioTalkT-=dt;
       if(radioT<=0){
@@ -11412,6 +13089,22 @@ export function createGame(
       arch.position.set(0, 1.6, -1.9); g.add(arch);
       g.add(outboard7(-0.75, -5, true), outboard7(0.75, -5, true));
     }
+    // 1.2: real Watercraft Kit hulls. Wake, name board, sailing and
+    // boarding are untouched — only the code-drawn body stepped aside.
+    {
+      const spec12: Record<string, [string, number, number, number]> = {
+        dhow: ["boat-boat-sail-a", 3.6, 9.5, 11],
+        fishing: ["boat-boat-fishing-small", 3.8, 4.6, 10],
+        speedboat: ["boat-boat-speed-a", 3.2, 2.2, 9.5],
+      };
+      const sp = spec12[id];
+      const m = sp ? cloneModel(sp[0], { fit: [sp[1], sp[2], sp[3]], receive: true }) : null;
+      if (m) {
+        built.g.traverse((n) => { if (n instanceof THREE.Mesh && n !== built.wake) { n.visible = false; n.castShadow = false; } });
+        m.position.y = -0.25;
+        built.g.add(m);
+      }
+    }
     const name = sign6(craftDef7(id).name.toUpperCase(), "BONGO CITY", "#0c3a4a", "#ffffff", 3.4);
     name.position.set(0, 1.15, id === "dhow" ? -5.55 : -4.9); name.rotation.y = Math.PI;
     built.g.add(name);
@@ -11467,6 +13160,17 @@ export function createGame(
     }
     const reg = sign6("PWANI CUB", "5H-BONGO", "#0c3a4a", "#ffffff", 2.6);
     reg.position.set(0.9, 1.6, -2.6); reg.rotation.y = Math.PI / 2; g.add(reg);
+    // 1.2: the Cub is a real downloaded aeroplane now (CC0). The
+    // spinning prop, nav lights and registration stay the game's own.
+    {
+      const m = cloneModel("air-smallplane", { fit: [11.4, 3.1, 8.6], receive: true });
+      if (m) {
+        const keep = new Set<THREE.Object3D>();
+        prop.traverse((n) => keep.add(n));
+        g.traverse((n) => { if (n instanceof THREE.Mesh && !keep.has(n) && n !== reg) { n.visible = false; n.castShadow = false; } });
+        g.add(m);
+      }
+    }
     scene.add(g);
     return { id: "plane", kind: "air", group: g, heading: Math.PI / 2, speed: 0, vy: 0, fuel: 90, damage: 0, y: 0, prop };
   }
@@ -11516,20 +13220,48 @@ export function createGame(
     winch.position.set(1.45, 2.5, 0.6); g.add(winch);
     const reg = sign6("KIPEPEO · UOKOAJI", "BONGO CITY", "#6e100c", "#ffffff", 3);
     reg.position.set(1.36, 1.75, -0.4); reg.rotation.y = Math.PI / 2; g.add(reg);
+    // 1.2: Kipepeo is a real downloaded helicopter now (kazuma, CC0).
+    // The spinning rotor, tail rotor, nav lights and rescue livery stay
+    // the game's own, because the file's rotor is moulded still.
+    {
+      const m = cloneModel("air-helicopter", { length: 9.6, receive: true });
+      if (m) {
+        const keep = new Set<THREE.Object3D>();
+        rotor.traverse((n) => keep.add(n)); tailRotor.traverse((n) => keep.add(n));
+        g.traverse((n) => { if (n instanceof THREE.Mesh && !keep.has(n) && n !== reg) { n.visible = false; n.castShadow = false; } });
+        rotor.position.y = 3.05; rotor.position.z = 0.6;
+        g.add(m);
+      }
+    }
     scene.add(g);
     return { id: "heli", kind: "air", group: g, heading: 0, speed: 0, vy: 0, fuel: 90, damage: 0, y: 0, rotor, tailRotor };
   }
 
+  function makeAirliner7(): Craft7 {
+    const g = new THREE.Group();
+    const m = cloneModel("air-airliner", { fit: [34, 10.5, 36], receive: true });
+    if (m) g.add(m);
+    const reg = sign6("BONGO AIR", "DAR · DODOMA · MWANZA", "#0a5c36", "#ffffff", 7);
+    reg.position.set(2.2, 4.4, -6); reg.rotation.y = Math.PI / 2; g.add(reg);
+    for (const sx of [-1, 1]) {
+      const nav = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexShared, color: sx < 0 ? 0xff2a14 : 0x2ee66a, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending }));
+      nav.scale.set(1.6, 1.6, 1); nav.position.set(sx * 16.8, 4.2, 0); g.add(nav);
+    }
+    scene.add(g);
+    return { id: "airliner", kind: "air", group: g, heading: Math.PI / 2, speed: 0, vy: 0, fuel: 95, damage: 0, y: 0 };
+  }
   const CRAFT_HOME7: Record<string, { x: number; z: number; h: number; y: number }> = {
     dhow: { x: 146, z: 6.5, h: Math.PI / 2, y: WATER_Y },
     fishing: { x: 158, z: 6.5, h: Math.PI / 2, y: WATER_Y },
     speedboat: { x: 150, z: 22, h: Math.PI / 2, y: WATER_Y },
     plane: { x: -142, z: 252, h: Math.PI / 2, y: 0 },
     heli: { x: 58, z: 230, h: Math.PI / 2, y: 0 },
+    airliner: { x: -60, z: 286, h: Math.PI / 2, y: 0 },
   };
   const crafts7 = new Map<string, Craft7>();
   for (const def of CRAFTS7) {
-    const c = def.id === "plane" ? makePlane7() : def.id === "heli" ? makeHeli7() : makeBoat7(def.id);
+    const c = def.id === "plane" ? makePlane7() : def.id === "heli" ? makeHeli7()
+      : def.id === "airliner" ? makeAirliner7() : makeBoat7(def.id);
     const home = CRAFT_HOME7[def.id] as (typeof CRAFT_HOME7)[string];
     const saved = s7.craft.find((q) => q.id === def.id);
     const p = saved ?? { x: home.x, z: home.z, y: home.y, heading: home.h, fuel: 88, damage: 0 };
@@ -11545,7 +13277,187 @@ export function createGame(
     c.heading = h; c.group.position.set(x, WATER_Y, z); c.group.rotation.y = h;
     moored7.push(c);
   }
+  {
+    // 1.2: a real cargo ship working Bandari, and rowing boats at rest
+    const ship = cloneModel("boat-ship-cargo-a", { fit: [11, 10, 34], receive: true });
+    if (ship) { ship.position.set(185, WATER_Y - 0.6, 165); ship.rotation.y = 0.25; scene.add(ship); }
+    const ship2 = cloneModel("boat-ship-large", { fit: [9, 17, 26], receive: true });
+    if (ship2) { ship2.position.set(300, WATER_Y - 0.6, -240); ship2.rotation.y = -0.7; scene.add(ship2); }
+    for (const [x, z, h] of [[140, -30, 0.4], [144, 92, -0.3], [262, -180, 1.2], [330, 70, 2.4]] as const) {
+      const rb = cloneModel("boat-boat-row-large", { fit: [2.2, 0.9, 4.6], receive: true });
+      if (rb) { rb.position.set(x, WATER_Y + 0.05, z); rb.rotation.y = h; scene.add(rb); }
+    }
+  }
+  // ---------------- 1.2: Reli ya SGR — Dar · Kibaha · Morogoro · Dodoma
+  // A real downloaded electric train on real track, drivable end to
+  // end, with an autopilot (H) that stops at every station so you can
+  // just ride and watch Tanzania go past the window.
+  const RAIL12: [number, number][] = [
+    [-168, 26], [-260, 8], [-380, -6], [-560, -18], [-760, 16], [-950, -60], [-1150, -104],
+  ];
+  const RAIL_STATIONS12 = [
+    { name: "Dar es Salaam", pt: 0 }, { name: "Kibaha", pt: 2 },
+    { name: "Morogoro", pt: 4 }, { name: "Dodoma", pt: 6 },
+  ];
+  const railSeg12: { x0: number; z0: number; x1: number; z1: number; len: number; s0: number }[] = [];
+  let railLen12 = 0;
+  for (let i = 0; i < RAIL12.length - 1; i++) {
+    const [x0, z0] = RAIL12[i] as [number, number], [x1, z1] = RAIL12[i + 1] as [number, number];
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    railSeg12.push({ x0, z0, x1, z1, len, s0: railLen12 }); railLen12 += len;
+  }
+  const stationS12 = RAIL_STATIONS12.map((st) => {
+    let acc = 0;
+    for (let i = 0; i < st.pt; i++) acc += railSeg12[i]?.len ?? 0;
+    return { name: st.name, s: acc };
+  });
+  function railAt12(sPos: number) {
+    const sc = clamp(sPos, 0, railLen12);
+    const seg = railSeg12.find((q) => sc <= q.s0 + q.len) ?? railSeg12[railSeg12.length - 1] as (typeof railSeg12)[number];
+    const t = seg.len ? (sc - seg.s0) / seg.len : 0;
+    return {
+      x: seg.x0 + (seg.x1 - seg.x0) * t, z: seg.z0 + (seg.z1 - seg.z0) * t,
+      heading: Math.atan2(seg.x1 - seg.x0, seg.z1 - seg.z0),
+    };
+  }
+  const train12 = { on: false, s: 26, speed: 0, autopilot: false, dir: 1, announced: "", cars: [] as THREE.Group[] };
+  {
+    // track: one instanced mesh the whole way to Dodoma
+    const trackModel = cloneModel("train-track", { receive: true });
+    let trackMesh: THREE.Mesh | null = null;
+    trackModel?.traverse((n) => { if (!trackMesh && n instanceof THREE.Mesh) trackMesh = n; });
+    if (trackMesh) {
+      const tm = trackMesh as THREE.Mesh;
+      const count = Math.floor(railLen12 / 6);
+      const inst = new THREE.InstancedMesh(tm.geometry, tm.material, count);
+      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+      for (let i = 0; i < count; i++) {
+        const at = railAt12(i * 6 + 3);
+        q.setFromEuler(e.set(0, at.heading, 0));
+        m4.compose(new THREE.Vector3(at.x, 0.02, at.z), q, new THREE.Vector3(3.6, 1.4, 6.05));
+        inst.setMatrixAt(i, m4);
+      }
+      inst.receiveShadow = true;
+      scene.add(inst);
+    }
+    // ballast strip under it
+    for (const seg of railSeg12) {
+      const bed = new THREE.Mesh(new THREE.PlaneGeometry(5.4, seg.len),
+        new THREE.MeshStandardMaterial({ color: 0x6e6258, roughness: 1 }));
+      bed.rotation.x = -Math.PI / 2;
+      bed.rotation.z = -Math.atan2(seg.x1 - seg.x0, seg.z1 - seg.z0);
+      bed.position.set((seg.x0 + seg.x1) / 2, 0.04, (seg.z0 + seg.z1) / 2);
+      bed.receiveShadow = true; scene.add(bed);
+    }
+    // stations: platform, shelter, sign — Morogoro already has its building
+    for (const st of stationS12) {
+      const at = railAt12(st.s);
+      const px = at.x + Math.cos(at.heading) * 4.6, pz = at.z - Math.sin(at.heading) * 4.6;
+      const plat = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.9, 34),
+        new THREE.MeshStandardMaterial({ color: 0xb8b0a2, roughness: 0.95 }));
+      plat.position.set(px, 0.45, pz); plat.rotation.y = at.heading;
+      plat.castShadow = true; plat.receiveShadow = true; scene.add(plat);
+      const sign = sign6(`STESHENI YA ${st.name.toUpperCase()}`, "SGR · DAR — MOROGORO — DODOMA", "#0a5c36", "#ffffff", 9);
+      sign.position.set(px, 4.6, pz); sign.rotation.y = at.heading + Math.PI / 2; scene.add(sign);
+      for (const dz of [-12, 12]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 4.4, 6), darkTrim);
+        post.position.set(px + Math.sin(at.heading) * dz, 2.2, pz + Math.cos(at.heading) * dz);
+        scene.add(post);
+      }
+      colliders.push({ x: px, z: pz, hw: 2.4, hd: 17 });
+    }
+    // the train itself: bullet nose, two coaches, Tanzanian green
+    for (const key of ["train-bullet", "train-city-b", "train-city-c"]) {
+      const car = cloneModel(key, { fit: [3.1, 3.9, 17], paint: 0x0a7a44, receive: true });
+      if (car) { scene.add(car); train12.cars.push(car); }
+    }
+    placeTrain12();
+  }
+  function placeTrain12() {
+    train12.cars.forEach((car, i) => {
+      const at = railAt12(train12.s - i * 17.6);
+      car.position.set(at.x, 0.12, at.z);
+      car.rotation.y = at.heading;
+    });
+  }
+  function exitTrain12() {
+    if (Math.abs(train12.speed) > 2.5) { onToast("Subiri isimame — wait for the stop, dereva"); return; }
+    train12.on = false; train12.autopilot = false;
+    const at = railAt12(train12.s);
+    const ex = at.x + Math.cos(at.heading) * 4.4, ez = at.z - Math.sin(at.heading) * 4.4;
+    const c = collideCircle(ex, ez, 0.45, true);
+    state.x = c.x; state.z = c.z; state.y = 0.9; state.heading = at.heading;
+    player.visible = true;
+    audio.door();
+    onToast("Umeshuka treni — asante kwa kusafiri na SGR");
+  }
+  function updateRideTrain12(dt: number): { kmh: number; gear: string } {
+    if (ride12) {
+      const v = ride12;
+      state.x = v.group.position.x; state.z = v.group.position.z; state.heading = v.heading;
+      player.position.set(state.x - Math.sin(v.heading) * 1.2, -0.35, state.z - Math.cos(v.heading) * 1.2);
+      player.rotation.set(0, v.heading, 0);
+      poseSeated();
+      promptText = "Shuka — alight";
+      return { kmh: Math.hypot(v.vx, v.vz) * 3.6, gear: "D" };
+    }
+    const gas = input.gas || keys.has("w") || keys.has("arrowup") || input.joyY < -0.35;
+    const brake = input.brake || keys.has("s") || keys.has("arrowdown") || input.joyY > 0.35;
+    if (input.horn || keys.has("h")) {
+      if (!train12.autopilot) {
+        train12.autopilot = true;
+        onToast("🤖 Dereva wa kiotomatiki — autopilot on. Itasimama kila stesheni. H tena kuendesha mwenyewe.");
+      }
+    }
+    if (gas || brake) train12.autopilot = false;
+    if (train12.autopilot) {
+      const ahead = stationS12.filter((st) => (st.s - train12.s) * train12.dir > 4)
+        .sort((a, b) => Math.abs(a.s - train12.s) - Math.abs(b.s - train12.s))[0];
+      const distEnd = train12.dir > 0 ? railLen12 - 20 - train12.s : train12.s - 20;
+      const distStop = ahead ? Math.abs(ahead.s - train12.s) : distEnd;
+      const target = clamp(Math.sqrt(Math.max(0, distStop - 6)) * 2.6, 0, 34);
+      train12.speed += clamp(target * train12.dir - train12.speed, -9 * dt, 5.5 * dt);
+      if (distStop < 7 && Math.abs(train12.speed) < 0.6) {
+        train12.speed = 0;
+        if (distEnd < 30) train12.dir *= -1;
+      }
+    } else {
+      if (gas) train12.speed += 6.5 * dt;
+      if (brake) train12.speed -= (train12.speed > 0.5 ? 11 : 4) * dt;
+      train12.speed -= train12.speed * 0.045 * dt;
+    }
+    train12.speed = clamp(train12.speed, -9, 38);
+    train12.s += train12.speed * dt;
+    if (train12.s < 20) { train12.s = 20; train12.speed = Math.max(0, train12.speed); }
+    if (train12.s > railLen12 - 20) { train12.s = railLen12 - 20; train12.speed = Math.min(0, train12.speed); }
+    if (Math.abs(train12.speed) > 1) train12.dir = train12.speed > 0 ? 1 : -1;
+    placeTrain12();
+    const at = railAt12(train12.s);
+    state.x = at.x; state.z = at.z; state.heading = at.heading;
+    state.distanceKm += Math.abs(train12.speed) * dt / 1000;
+    player.position.set(at.x + Math.sin(at.heading) * 5.4, 0.55, at.z + Math.cos(at.heading) * 5.4);
+    player.rotation.set(0, at.heading, 0);
+    poseSeated();
+    for (const st of stationS12) {
+      if (Math.abs(st.s - train12.s) < 26 && train12.announced !== st.name) {
+        train12.announced = st.name;
+        onToast(`🚆 Stesheni ya ${st.name} — ${st.name} station`);
+        audio.horn?.(true); setTimeout(() => audio.horn?.(false), 700);
+      }
+    }
+    promptText = Math.abs(train12.speed) < 2.5 ? "Shuka treni — alight" : "H — autopilot · S — breki";
+    if (settings.autoCamera && dragging === null && Math.abs(train12.speed) > 3 && dragIdle > 1.2) {
+      let diff = at.heading - state.camYaw;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      state.camYaw += diff * Math.min(1, 1.4 * dt);
+    }
+    return { kmh: Math.abs(train12.speed) * 3.6, gear: train12.autopilot ? "A" : train12.speed < -0.4 ? "R" : "D" };
+  }
   function syncCraft7() {
+    for (const c of crafts7.values())
+      if (!s7.craft.some((q) => q.id === c.id))
+        s7.craft.push({ id: c.id, x: c.group.position.x, z: c.group.position.z, y: c.y, heading: c.heading, fuel: c.fuel, damage: c.damage });
     s7.craft = s7.craft.map((rec) => {
       const c = crafts7.get(rec.id);
       return c ? { id: rec.id, x: Math.round(c.group.position.x * 10) / 10, z: Math.round(c.group.position.z * 10) / 10,
@@ -12227,7 +14139,14 @@ export function createGame(
   function poseSwim7(dt: number, moving: number) {
     swimStroke7 += dt * (moving > 0.2 ? 5.2 : 2);
     const p = swimStroke7;
-    player.rotation.set(underwater7 ? 1.35 : 1.12, state.heading, Math.sin(p) * 0.08, "YXZ");
+    // the real swim clip is already horizontal; the old code rig
+    // needed the whole body tipped over, the model doesn't
+    player.rotation.set(playerActor12 ? 0 : underwater7 ? 1.35 : 1.12, state.heading, Math.sin(p) * 0.05, "YXZ");
+    if (playerActor12) {
+      playerActor12.group.position.y = 0.34;
+      playerActor12.dist = 0;
+      playPlayer12(moving > 0.2 ? "swim" : "swimIdle", 1, elapsed);
+    }
     arms.forEach((arm, i) => {
       const ph = p + (i === 0 ? 0 : Math.PI);
       arm.sh.rotation.x = -2.6 + Math.sin(ph) * 1.5 * (0.4 + moving * 0.6);
@@ -13169,7 +15088,7 @@ export function createGame(
       }
     }
   }
-  let gullT7 = 6;
+  let gullT7 = 6; let ambientT13 = 5;
   function updateStage7(dt: number, night: number) {
     waterU.uT.value = elapsed;
     waterU.uAmp.value = waveAmp7();
@@ -13280,6 +15199,20 @@ export function createGame(
       const wl = g.g.getObjectByName("wl"), wr = g.g.getObjectByName("wr");
       if (wl) wl.rotation.z = flap;
       if (wr) wr.rotation.z = -flap;
+    }
+    ambientT13 -= dt;
+    if (ambientT13 <= 0 && !interior) {
+      ambientT13 = RI(4, 11);
+      const city = Math.abs(state.x) < 200 && Math.abs(state.z) < 200;
+      const roll = Math.random();
+      if (weather === "storm" && roll < 0.4) audio.thunderFar();
+      else if (night > 0.65 && !city) audio.crickets();
+      else if (city && roll < 0.34) audio.distantTraffic();
+      else if (city && roll < 0.52) audio.bodaPass();
+      else if (city && roll < 0.66) audio.daladalaCall();
+      else if (roll < 0.8) audio.bird(night < 0.35);
+      else audio.windGust();
+      if (city && Math.random() < 0.05) audio.churchBell();
     }
     gullT7 -= dt;
     if (gullT7 <= 0) {
@@ -14926,6 +16859,31 @@ export function createGame(
       for (const dx of [-1, 1]) part(new THREE.IcosahedronGeometry(0.05, 0), mat(0x16120e), dx * 0.12, 1.36, 0.28, neck);
       leg(-0.26, 0, 1.5, 0.07, mat(0xc8a88e), 0x8a6f52); leg(0.26, 0, 1.5, 0.07, mat(0xc8a88e), 0x8a6f52);
     }
+    // 1.2: real animated animals. The zebra is Quaternius's own; the
+    // rest are Kenney's, in the same stylized family as the people.
+    // Hippo and ostrich stay hand-made — no CC0 pack ships either, and
+    // calling a cow a hippo would be a lie with legs.
+    {
+      const SPECIES12: Record<string, [string, number]> = {
+        giraffe: ["ani-animal-giraffe", 4.6], zebra: ["ani-zebra", 2.5],
+        gazelle: ["ani-animal-deer", 1.7], buffalo: ["ani-animal-cow", 2.3],
+        elephant: ["ani-animal-elephant", 3.4], lion: ["ani-animal-lion", 1.5],
+        monkey: ["ani-animal-monkey", 0.95],
+      };
+      const sp12 = SPECIES12[sp];
+      const actor = sp12 ? makeModelActor(sp12[0], { height: sp12[1] * (0.92 + rng8() * 0.16), receive: true }) : null;
+      if (actor) {
+        g.traverse((n) => { if (n instanceof THREE.Mesh) { n.visible = false; n.castShadow = false; } });
+        if (sp === "buffalo") actor.group.traverse((n) => {
+          if (n instanceof THREE.Mesh) {
+            const mats = Array.isArray(n.material) ? n.material : [n.material];
+            n.material = mats.map((m) => { const c = m.clone() as THREE.MeshStandardMaterial; c.color = new THREE.Color(0x4a4038); return c; });
+          }
+        });
+        g.add(actor.group);
+        g.userData.actor12 = actor;
+      }
+    }
     const shy = sp === "gazelle" ? 34 : sp === "zebra" ? 26 : sp === "ostrich" ? 24
       : sp === "giraffe" ? 16 : sp === "buffalo" ? 13 : sp === "elephant" ? 11 : 0;
     const a: Animal8 = { sp, group: g, x: hx, z: hz, heading: rng8() * 6.28, hx, hz, range,
@@ -14955,6 +16913,7 @@ export function createGame(
     herd("gazelle", 8, -880, 262, 66, 80);
     herd("ostrich", 5, -720, 262, 50, 70);
     herd("hippo", 5, -796, 322, 18, 10);
+    herd("monkey", 8, -760, 276, 34, 46);   // the troop that owns the picnic site
   }
   let animalNote8 = "";
   function updateAnimals8(dt: number, night: number) {
@@ -15017,6 +16976,16 @@ export function createGame(
         const dW = Math.hypot(a.x + 796, a.z - 322);
         if (dW < 18.5) { const k = 18.5 / Math.max(1, dW); a.x = -796 + (a.x + 796) * k; a.z = 322 + (a.z - 322) * k; }
       }
+      {
+        const actor = a.group.userData.actor12 as ModelActor | undefined;
+        if (actor && a.group.visible) {
+          actor.play(a.speed > 4 ? (actor.has("run") ? "run" : "walk")
+            : a.speed > 0.35 ? "walk"
+            : a.state === "graze" && actor.has("eat") ? "eat" : "idle",
+            a.speed > 0.35 ? clamp(0.6 + a.speed / 6, 0.7, 2.2) : 1);
+          actor.update(dt);
+        }
+      }
       a.phase += dt * (1.2 + a.speed * 1.15);
       const gait = clamp(a.speed / 3, 0, 1.6);
       a.legs.forEach((l, i) => {
@@ -15024,7 +16993,7 @@ export function createGame(
       });
       const lying = a.state === "sleep";
       const bob = a.speed > 0.3 ? Math.abs(Math.sin(a.phase * 2.2)) * 0.09 * gait : Math.sin(elapsed * 1.3 + a.phase) * 0.02;
-      a.group.position.set(a.x, a.y0 + (lying ? -0.62 : a.state === "sit" ? -0.3 : bob)
+      a.group.position.set(a.x, a.y0 + (lying ? (a.group.userData.actor12 ? -0.28 : -0.62) : a.state === "sit" ? -0.3 : bob)
         + (a.sp === "hippo" ? Math.sin(elapsed * 0.7 + a.phase) * 0.12 : 0), a.z);
       a.group.rotation.y = a.heading;
       a.group.rotation.z = lying ? 0.14 : 0;
@@ -15434,9 +17403,35 @@ export function createGame(
       for (const dx of [-60, 0, 60]) { c.beginPath(); c.moveTo((t.cx + dx) * k, (t.cz - 56) * k); c.lineTo((t.cx + dx) * k, (t.cz + 56) * k); c.stroke(); }
     }
   }
+  // The country itself: a simplified Tanzania outline in world
+  // coordinates — coast, lakes, borders — so the map reads as
+  // Tanzania at a glance, with every region where it really sits.
+  const TZ_OUTLINE12: [number, number][] = [
+    [-140, -520], [-60, -380], [60, -220], [135, -60], [128, 120], [70, 300],
+    [-10, 470], [10, 640], [-240, 665], [-520, 650], [-820, 605], [-1120, 565],
+    [-1420, 525], [-1620, 430], [-1760, 300], [-1820, 60], [-1810, -200],
+    [-1780, -430], [-1660, -600], [-1420, -665], [-1150, -705], [-880, -760],
+    [-560, -785], [-330, -680], [-190, -580],
+  ];
   function drawLand8(c: CanvasRenderingContext2D, k: number) {
+    // landmass in the shape of Tanzania
+    const landGrad = c.createLinearGradient(0, -800 * k, 0, 700 * k);
+    landGrad.addColorStop(0, "#5f7350"); landGrad.addColorStop(0.45, "#8a7a54");
+    landGrad.addColorStop(1, "#77683f");
+    c.fillStyle = landGrad;
+    c.beginPath();
+    TZ_OUTLINE12.forEach(([x, z], i) => i === 0 ? c.moveTo(x * k, z * k) : c.lineTo(x * k, z * k));
+    c.closePath(); c.fill();
+    c.strokeStyle = "rgba(252,209,22,0.55)"; c.lineWidth = Math.max(1.2, 2.4 * k);
+    c.lineJoin = "round"; c.stroke();
+    // Zanzibar + Pemba offshore
     c.fillStyle = "#8a7a54";
-    c.fillRect(-1780 * k, -800 * k, 1630 * k, 1270 * k);
+    c.beginPath(); c.ellipse(430 * k, -260 * k, 62 * k, 92 * k, 0.25, 0, 7); c.fill(); c.stroke();
+    c.beginPath(); c.ellipse(470 * k, -440 * k, 42 * k, 68 * k, 0.2, 0, 7); c.fill(); c.stroke();
+    // Lake Tanganyika + Lake Nyasa edges
+    c.fillStyle = "#1a6a8a";
+    c.beginPath(); c.ellipse(-1845 * k, 60 * k, 52 * k, 330 * k, 0.06, 0, 7); c.fill();
+    c.beginPath(); c.ellipse(-760 * k, 672 * k, 190 * k, 42 * k, -0.12, 0, 7); c.fill();
     for (const [x, z, r] of [[-760, 10, 250], [-960, -580, 240], [-570, 170, 170], [-380, -20, 190], [-800, 330, 200]] as const) {
       c.fillStyle = "#4d6a3e"; c.beginPath(); c.arc(x * k, z * k, r * k, 0, 7); c.fill();
     }
@@ -16052,6 +18047,14 @@ export function createGame(
     tailM.position.set(0, 0.14, -0.12); tailM.rotation.x = dog ? -0.7 : -0.25; tailM.castShadow = true; tail.add(tailM);
     const collar = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.03, 6, 14), mat9(0xc2202e, 0.6));
     collar.position.set(0, 0.6, 0.34); collar.rotation.x = 1.1; g.add(collar);
+    // 1.2: real animated dog and cat; the collar rides along
+    const actor = makeModelActor(dog ? "ani-animal-dog" : "ani-animal-cat", { height: dog ? 0.92 : 0.62, receive: true });
+    if (actor) {
+      g.traverse((n) => { if (n instanceof THREE.Mesh && n !== collar) { n.visible = false; n.castShadow = false; } });
+      collar.position.set(0, dog ? 0.62 : 0.42, dog ? 0.34 : 0.24);
+      g.add(actor.group); g.userData.actor12 = actor;
+      return { g, legs: legs2, tail, head: headG2 };
+    }
     g.scale.setScalar(sc);
     return { g, legs: legs2, tail, head: headG2 };
   }
@@ -16297,6 +18300,7 @@ export function createGame(
       dispose: () => {
         g.traverse((o) => {
           const mesh = o as THREE.Mesh;
+          if (mesh.userData.shared12) return;   // downloaded-model geometry is shared
           if (mesh.geometry) mesh.geometry.dispose();
           const mm = mesh.material as THREE.Material | THREE.Material[] | undefined;
           if (Array.isArray(mm)) mm.forEach((q) => q.dispose()); else mm?.dispose();
@@ -17064,6 +19068,14 @@ export function createGame(
         const c = collideCircle(f.x, f.z, 0.32, true);
         f.x = c.x; f.z = c.z;
       }
+      {
+        const actor = f.g.userData.actor12 as ModelActor | undefined;
+        if (actor) {
+          actor.play(speed > 5 ? "run" : speed > 0.3 ? "walk" : pet.hunger < 25 && actor.has("eat") ? "eat" : "idle",
+            speed > 0.3 ? clamp(0.7 + speed / 7, 0.8, 2) : 1);
+          actor.update(dt);
+        }
+      }
       f.phase += dt * (2 + speed * 1.7);
       const trot = speed > 0.3 ? 1 : 0;
       f.legs.forEach((leg, i) => {
@@ -17504,7 +19516,7 @@ export function createGame(
   let shockIdx11 = 0;
   const charMat11 = new THREE.MeshStandardMaterial({ color: 0x1b1713, roughness: 0.96, metalness: 0.15 });
   const glassBroken11 = new THREE.MeshStandardMaterial({ color: 0x2a2e30, roughness: 0.4, metalness: 0.3 });
-  let playerDownT11 = 0, playerDownDir11 = 0, burnToastT11 = 0, skidT11 = 0, dustAcc11 = 0;
+  let playerDownT11 = 0, burnToastT11 = 0, skidT11 = 0, dustAcc11 = 0;
   let realismFrame11 = 0;
   const stats11 = { explosions: 0, deaths: 0, ambulance: 0, fireTruck: 0, dents: 0, jumps: 0, rollovers: 0, propsHit: 0 };
 
@@ -17942,10 +19954,9 @@ export function createGame(
         r: 0.66, g: 0.58, b: 0.45, a: 0.4 });
     }
   }
-  function knockPlayer11(dir: number, seconds: number) {
+  function knockPlayer11(_dir: number, seconds: number) {
     if (state.vehicle || interior) return;
     playerDownT11 = Math.max(playerDownT11, seconds);
-    playerDownDir11 = dir; void playerDownDir11; // recorded for the fall direction; nothing reads it yet (export: keeps strict tsc honest)
     state.speed2d = 0;
     audio.bodyThud(1);
   }
@@ -18943,6 +20954,7 @@ export function createGame(
         updateCulling11(true);
       }
       perf11.level = Math.round((1 - renderScale) * 10 + (1 - perf11.cullMul) * 10);
+      peoplePerf.rateMul = perf11.level > 6 ? 0.55 : perf11.level > 3 ? 0.75 : 1;
     } else if (frameMs < target * 0.62) {
       // headroom, held for a couple of checks so it doesn't yo-yo
       if (++perf11.calm >= 2) {
@@ -19253,15 +21265,17 @@ export function createGame(
     c.clearRect(0, 0, S, S);
     c.save();
     c.beginPath(); c.arc(half, half, half - 2, 0, 7); c.clip();
-    c.fillStyle = "#26313a"; c.fillRect(0, 0, S, S);
+    const landGrad = c.createRadialGradient(half, half, S * 0.1, half, half, half);
+    landGrad.addColorStop(0, "#24333f"); landGrad.addColorStop(1, "#17242f");
+    c.fillStyle = landGrad; c.fillRect(0, 0, S, S);
     c.translate(half, half);
     c.rotate(state.camYaw + Math.PI); // heading-up
     c.translate(-px * scale, -pz * scale);
     // water + beach + island
-    c.fillStyle = "#26313a";
+    c.fillStyle = "#24333f";
     c.fillRect(-185 * scale, 174 * scale, 346 * scale, 126 * scale);
     c.fillRect(54 * scale, -262 * scale, 86 * scale, 92 * scale);
-    c.fillStyle = "#14586e";
+    c.fillStyle = "#0e4a63";
     c.fillRect(133 * scale, -420 * scale, 520 * scale, 840 * scale);
     c.fillRect(-260 * scale, 301 * scale, 420 * scale, 160 * scale);
     c.fillRect(-260 * scale, -420 * scale, 400 * scale, 160 * scale);
@@ -19277,18 +21291,27 @@ export function createGame(
       for (const q of FERRY_LEGS7[leg] ?? []) c.lineTo(q[0] * scale, q[1] * scale);
     c.stroke(); c.setLineDash([]);
     c.fillStyle = "#ffffff"; c.beginPath(); c.arc(ferry7.x * scale, ferry7.z * scale, Math.max(3, S * 0.016), 0, 7); c.fill();
-    c.fillStyle = "#33473a";
+    c.fillStyle = "#274d33";
     c.fillRect(-116 * scale, 64 * scale, 52 * scale, 52 * scale);
     c.fillRect(8 * scale, -112 * scale, 44 * scale, 44 * scale);
     c.fillStyle = "#6e5a36"; c.fillRect(MARKET.x0 * scale, MARKET.z0 * scale, 42 * scale, 42 * scale);
-    // roads
-    c.strokeStyle = "#aeb8c0"; c.lineCap = "round";
-    for (const x of V_ROADS) { c.lineWidth = 13 * scale; c.beginPath(); c.moveTo(x * scale, -175 * scale); c.lineTo(x * scale, 175 * scale); c.stroke(); }
-    c.lineWidth = 18 * scale; c.beginPath(); c.moveTo(BOULEVARD_X * scale, -175 * scale); c.lineTo(BOULEVARD_X * scale, 175 * scale); c.stroke();
-    for (const z of H_ROADS) { c.lineWidth = 13 * scale; c.beginPath(); c.moveTo(-175 * scale, z * scale); c.lineTo(118 * scale, z * scale); c.stroke(); }
-    c.lineWidth = 10 * scale; c.beginPath(); c.moveTo(110 * scale, BRIDGE_Z * scale); c.lineTo(205 * scale, BRIDGE_Z * scale); c.stroke();
-    c.lineWidth = 12 * scale; c.beginPath(); c.moveTo(107 * scale, -242 * scale); c.lineTo(107 * scale, 254 * scale); c.stroke();
-    c.beginPath(); c.moveTo(-70 * scale, 230 * scale); c.lineTo(112 * scale, 230 * scale); c.stroke();
+    // roads: dark casing under a pale fill, boulevard in warm gold —
+    // the way modern game maps separate street from highway
+    c.lineCap = "round"; c.lineJoin = "round";
+    const roadPass = (style: string, grow: number) => {
+      c.strokeStyle = style;
+      for (const x of V_ROADS) { c.lineWidth = (13 + grow) * scale; c.beginPath(); c.moveTo(x * scale, -175 * scale); c.lineTo(x * scale, 175 * scale); c.stroke(); }
+      for (const z of H_ROADS) { c.lineWidth = (13 + grow) * scale; c.beginPath(); c.moveTo(-175 * scale, z * scale); c.lineTo(118 * scale, z * scale); c.stroke(); }
+      c.lineWidth = (10 + grow) * scale; c.beginPath(); c.moveTo(110 * scale, BRIDGE_Z * scale); c.lineTo(205 * scale, BRIDGE_Z * scale); c.stroke();
+      c.lineWidth = (12 + grow) * scale; c.beginPath(); c.moveTo(107 * scale, -242 * scale); c.lineTo(107 * scale, 254 * scale); c.stroke();
+      c.beginPath(); c.moveTo(-70 * scale, 230 * scale); c.lineTo(112 * scale, 230 * scale); c.stroke();
+    };
+    roadPass("#10161d", 3.4);
+    roadPass("#c9d4dd", 0);
+    c.strokeStyle = "#10161d"; c.lineWidth = 21.4 * scale;
+    c.beginPath(); c.moveTo(BOULEVARD_X * scale, -175 * scale); c.lineTo(BOULEVARD_X * scale, 175 * scale); c.stroke();
+    c.strokeStyle = "#e6cf8e"; c.lineWidth = 18 * scale;
+    c.beginPath(); c.moveTo(BOULEVARD_X * scale, -175 * scale); c.lineTo(BOULEVARD_X * scale, 175 * scale); c.stroke();
     // cash markers
     for (const p of pickups) {
       if (p.taken) continue;
@@ -19304,8 +21327,14 @@ export function createGame(
     drawBlips(c, scale, S);
     drawStage4Blips(c, scale, S);
     c.restore();
-    // player arrow (always up)
+    // view cone + player arrow (always up)
     c.save(); c.translate(half, half);
+    const cone = c.createRadialGradient(0, 0, 4, 0, 0, half * 0.92);
+    cone.addColorStop(0, "rgba(255,255,255,0.20)"); cone.addColorStop(1, "rgba(255,255,255,0)");
+    c.fillStyle = cone;
+    c.beginPath(); c.moveTo(0, 0);
+    c.arc(0, 0, half * 0.92, -Math.PI / 2 - 0.62, -Math.PI / 2 + 0.62);
+    c.closePath(); c.fill();
     const rel = state.vehicle ? state.vehicle.heading - state.camYaw : state.heading - state.camYaw;
     c.rotate(-rel);
     c.fillStyle = "#ffffff"; c.strokeStyle = "#0a0e12"; c.lineWidth = 2;
@@ -19313,14 +21342,20 @@ export function createGame(
     c.beginPath(); c.moveTo(0, -a * 1.5); c.lineTo(a, a); c.lineTo(0, a * 0.45); c.lineTo(-a, a); c.closePath();
     c.fill(); c.stroke();
     c.restore();
-    // north tick
+    // north marker riding the rim
     c.save(); c.translate(half, half); c.rotate(state.camYaw + Math.PI);
-    c.fillStyle = "#fff"; c.font = `900 ${Math.max(10, S * 0.07)}px Archivo, Arial`; c.textAlign = "center";
-    c.fillText("N", 0, -half + S * 0.09);
+    c.translate(0, -half + S * 0.085); c.rotate(-(state.camYaw + Math.PI));
+    c.fillStyle = "rgba(8,14,20,0.82)"; c.strokeStyle = "rgba(255,255,255,0.75)"; c.lineWidth = 1.6;
+    c.beginPath(); c.arc(0, 0, S * 0.062, 0, 7); c.fill(); c.stroke();
+    c.fillStyle = "#fcd116"; c.font = `900 ${Math.max(10, S * 0.072)}px Archivo, Arial`;
+    c.textAlign = "center"; c.textBaseline = "middle";
+    c.fillText("N", 0, 1);
     c.restore();
   }
 
   function placeName(x: number, z: number): string {
+    for (const t of TOWNS12)
+      if (Math.hypot(t.x - x, t.z - z) < 62) return `${t.name} — Mkoa wa ${t.region}`;
     { const p8 = placeName8(x, z); if (p8) return p8; }
     if (underwater7) return Math.hypot(x - 262, z + 128) < 60 ? "Chini ya Maji — Miamba ya Matumbawe"
       : Math.hypot(x - 238, z - 158) < 40 ? "Chini ya Maji — Mabaki" : "Chini ya Maji — Bahari ya Hindi";
@@ -19358,7 +21393,7 @@ export function createGame(
 
   let frameMs = 16, scaleCheckedAt = 0;
   function step(now: number) {
-    raf = requestAnimationFrame(step);
+  raf = requestAnimationFrame(step);
     const rawMs = now - last;
     let dt = Math.min(rawMs / 1000, 0.05);
     last = now;
@@ -19413,6 +21448,10 @@ export function createGame(
 
     const m7 = interior ? null : updateMovement7(dt, fwdKey, sideKey);
     if (m7) { speedKmh = m7.kmh; gear = m7.gear; }
+    else if (ride12 || train12.on) {
+      const r = updateRideTrain12(dt);
+      speedKmh = r.kmh; gear = r.gear;
+    }
     else if (!state.vehicle) {
       // ---- on foot ----
       audio.engine(false);
@@ -19502,7 +21541,8 @@ export function createGame(
         if (d < bd) { bd = d; best = v; }
       }
       state.nearVehicle = best;
-      promptText = best ? (best.occupant ? `Carjack ${best.name}` : `Enter ${best.name}`) : "";
+      promptText = best ? (best.occupant && (best.kind6 === "daladala" || best.kind6 === "bus")
+        ? `Panda ${best.name} · TZS 700` : best.occupant ? `Carjack ${best.name}` : `Enter ${best.name}`) : "";
       if (life.hunger > 25) state.health = clamp(state.health + dt * 0.7, 0, 100);
     } else {
       // ---- driving ----
@@ -19795,6 +21835,9 @@ export function createGame(
         witness: pendingCalls.length, canFight: !state.vehicle && !panel && !mode7Active(),
         floor: interior?.floor ?? 0, floors: interior?.floors ?? 0,
         s4: hud4(), s5: hud5(), s6: hud6(), s7: hud7(), s8: hud8(), s9: hud9(), s10: hud10(),
+        char12: { id: s12.char, name: CHARS12.find((q) => q.id === s12.char)?.name ?? "Baraka",
+          unlocked: [...s12.unlocked], loan: s12.loan, capital: s12.capital, inflation: s12.inflation,
+          clock: s4.clock, club: { ...s12.club }, bet: { ...s12.bet }, feed: [...s12.feed], notes: [...s12.notes], title: charTitle12, phone: s12.phones[s12.char] ?? 0, portraits: portraits13() },
       });
     }
     // Medium renders shadows every other frame: the sun moves slowly and
@@ -19812,10 +21855,15 @@ export function createGame(
     if (moving) {
       state.animPhase += dt * freq * Math.PI * 2 * clamp(speed / (sprinting ? 8.6 : 4.6), 0.4, 1.15);
       state.stepAcc += speed * dt;
-      if (state.stepAcc > (sprinting ? 3.4 : 2.2) && state.grounded) { state.stepAcc = 0; audio.step(sprinting); }
+      if (state.stepAcc > (sprinting ? 3.4 : 2.2) && state.grounded) { state.stepAcc = 0; audio.step(sprinting, interior ? "wood" : state.x > 118 ? "sand" : (Math.abs(state.x+90)<26&&Math.abs(state.z-90)<26)||(Math.abs(state.x-30)<22&&Math.abs(state.z+90)<22) ? "grass" : weather==="rain"||weather==="storm" ? "wet" : Math.abs(state.x)>190||Math.abs(state.z)>190 ? "dirt" : "tarmac"); }
     }
     const b = state.animBlend, p = state.animPhase;
     const amp = (sprinting ? 0.95 : 0.62) * b;
+    if (playerActor12) { playerActor12.dist = 0; if (!swim7) playerActor12.group.position.y = 0; }
+    playPlayer12(swim7 ? (moving ? "swim" : "swimIdle")
+      : !state.grounded ? "jump"
+      : moving ? (sprinting ? "sprint" : speed > 3.4 ? "jog" : "walk") : "idle",
+      moving && !sprinting ? 0.75 + Math.min(0.7, speed / 7) : 1, elapsed);
     if (!state.grounded) {
       // jump pose
       legs[0]!.hip.rotation.x = lerp(legs[0]!.hip.rotation.x, -0.7, 0.25);
@@ -19851,6 +21899,7 @@ export function createGame(
     player.rotation.z = 0;
   }
   function poseSeated() {
+    playPlayer12(state.vehicle && !state.vehicle.isBike ? "drive" : "sit", 1, elapsed);
     hips.position.y = 0.82;
     legs.forEach((leg) => { leg.hip.rotation.x = -1.35; leg.knee.rotation.x = 1.5; });
     arms.forEach((arm, i) => {
@@ -19965,6 +22014,9 @@ export function createGame(
         s10: { ...s10, seen: [...new Set(s10.seen)].slice(0, 120),
           epilogue: [...new Set(s10.epilogue)].slice(0, 40),
           playSeconds: Math.round(s10.playSeconds) },
+        s12: { ...s12, unlocked: [...s12.unlocked], wallets: { ...s12.wallets },
+          friendship: { ...s12.friendship },
+          loan: int(s12.loan), capital: int(s12.capital) },
       };
     },
     fight,
@@ -19979,7 +22031,33 @@ export function createGame(
     },
     closePanel() { panel = null; },
     liftTo,
-    drawWorldMap, setWaypoint11,
+    drawWorldMap, setWaypoint11, switchChar12, loan12,
+    club12, bet12, betPlace13, betSettle13,
+    buyPhone12: (tier: number) => {
+      const def = PHONES12[tier];
+      if (!def) return { ok: false, msg: "—" };
+      if ((s12.phones[s12.char] ?? 0) >= tier) return { ok: false, msg: "Tayari una simu hii au bora zaidi" };
+      if (state.cash + life.bank < def.price) return { ok: false, msg: `${def.name} ni TZS ${def.price.toLocaleString("en-US")} — duka linakubali malipo ya awamu, si ahadi` };
+      const f = Math.min(state.cash, def.price); state.cash -= f; life.bank -= def.price - f;
+      s12.phones[s12.char] = tier; audio.cash(); audio.missionPassed();
+      return { ok: true, msg: `${def.name} ni yako — ${def.cam}, ${def.screen}. Programu zote zimefunguka.` };
+    },
+    notes12: (n: string[]) => { s12.notes = n.slice(0, 40); },
+    spend12: (amount: number, label: string) => {
+      if (state.cash + life.bank < amount) return { ok: false, msg: `Pesa haitoshi — ${label} ni TZS ${amount.toLocaleString("en-US")}` };
+      const f = Math.min(state.cash, amount); state.cash -= f; life.bank -= amount - f; audio.till();
+      return { ok: true, msg: `${label} — TZS ${amount.toLocaleString("en-US")} imelipwa` };
+    },
+    travel12(x: number, z: number, name: string) {
+      const fare = 12000;
+      if (state.cash < fare) return { ok: false, msg: `Nauli ya basi ni TZS ${fare.toLocaleString("en-US")} — huna ya kutosha mfukoni` };
+      state.cash -= fare;
+      state.x = x - 24; state.z = z + 3; state.y = 0; state.vy = 0; state.speed2d = 0;
+      state.time = (state.time + 2.5) % 24;
+      if (state.vehicle) { state.vehicle.group.position.set(x - 18, 0, z + 5.2); state.vehicle.heading = Math.PI / 2; }
+      onToast(`Basi limefika ${name} — karibu! Nauli TZS ${fare.toLocaleString("en-US")}`);
+      return { ok: true, msg: `Umefika ${name}` };
+    },
     clearWaypoint11: () => { waypoint11 = null; wpRoute11 = []; },
     waypoint11: () => waypoint11 ? { ...waypoint11, dist: Math.round(Math.hypot(waypoint11.x - state.x, waypoint11.z - state.z)) } : null,
     interact,
@@ -20155,7 +22233,10 @@ export function createGame(
         onToast("Back on the Coastal Boulevard");
       }
     },
-    audioStart() { audio.ensure(); audio.setEnabled(settings.sound); },
+    audioStart() {
+      audio.ensure(); audio.setEnabled(settings.sound);
+      try { window.speechSynthesis?.resume?.(); voiceList = window.speechSynthesis?.getVoices() ?? voiceList; } catch { /* */ }
+    },
     cheat(kind) {
       if (kind === "storm") { setWeather("storm", false); onToast("Dhoruba! Storm summoned"); }
       else if (kind === "rain") { setWeather("rain", false); onToast("Mvua — rain rolling in"); }
