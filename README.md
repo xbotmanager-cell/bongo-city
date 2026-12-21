@@ -1,19 +1,21 @@
 # BONGO CITY 🇹🇿
 
-**An original open-world Tanzania, as a real Android app.** Baraka arrives in Kariakoo with one bag; where he ends up — turf, garage, houses, businesses, a tanzanite ring and Neema, a dog named Simba — takes 55 story missions across nine regions, from the Dar coast through Mikumi safari to Mwanza on Lake Victoria. 270 enterable buildings, daladala and bajaj traffic, boats, a ferry, a plane, gang wars, weddings. All of it procedural Three.js, all of it offline, and every shilling is TZS.
+**An original open-world Tanzania, as a real Android app.** Baraka arrives in Kariakoo with one bag; where he ends up — turf, garage, houses, businesses, a tanzanite ring and Neema, a dog named Simba — takes 55 story missions across nine regions, from the Dar coast through Mikumi safari to Mwanza on Lake Victoria. 270 enterable buildings, daladala and bajaj traffic, boats, a ferry, a plane, gang wars, weddings. Since 1.2 the people, cars, houses and animals are real sculpted 3D models (131 of them, bundled inside the app), the game itself is still offline, and every shilling is TZS.
 
-This repository is the standalone app: the complete game (Stages 1–10 plus the 1.1 *Uhalisia* realism and speed update) built with Vite and wrapped in [Capacitor](https://capacitorjs.com/) for Android. It grew up inside Muse as a web space; nothing about the gameplay changed on the way out — the server's only job was saves, and those now live on the device.
+This repository is the standalone app: the complete game (Stages 1–10, the 1.1 *Uhalisia* realism and speed update, and 1.2 *Watu Halisi*) built with Vite and wrapped in [Capacitor](https://capacitorjs.com/) for Android. It grew up inside Muse as a web space; nothing about the gameplay changed on the way out — the server's only job was saves, and those now live on the device.
 
 | | |
 |---|---|
 | App name | BONGO CITY |
 | App ID | `com.bongocity.game` |
-| Version | 1.1 (`versionCode 2`) |
+| Version | 1.2 (`versionCode 3`) |
 | Minimum Android | 8.0 (API 26), landscape, touch-first |
-| Network | **None.** No accounts, no ads, no analytics, no calls home |
-| Languages | English voices where the device allows, Swahili subtitles throughout |
+| Network | **The game: none.** No accounts, no ads, no analytics. The one exception is deliberate — the in-game phone's *Mtandao* browser loads real web pages when you open it |
+| Languages | People speak English where the device allows; subtitles are off by default and can be turned on in English or Swahili |
 
 ---
+
+**What's new in 1.2 — *Watu Halisi*.** The code-drawn people are gone: the whole country now uses real sculpted 3D models — rigged characters with faces and expressions, cars, daladala, houses, shops, animals, trains, boats, planes, furniture and guns, 131 models shipped inside the app, no downloads at runtime. The map is shaped like the real Tanzania with every region in its true place, Zanzibar included. There are four playable lives in the GTA V sense (three men and one lady, unlocked through missions), each with their own home, family, skills, phone and money; they call each other, hang out, and keep living where you left them. Long DLC story chapters join the main story, the economy now follows serious Tanzania numbers (earning a million TZS takes real work), and the phone grew up: gallery, BongoGram (witness photos of your public crimes land there), BongoChat, BongoBet with a crash game, news about you, a club you can own, better phones to buy, and a real browser. Interaction prompts became clean modern icons, buying places uses sleek cards instead of forms, and shooting and driving follow modern mobile open-world standards. Saves from 1.0 and 1.1 load unchanged — the new save block defaults in, and old balances migrate into the new economy rather than being deleted.
 
 **What's new in 1.1 — *Uhalisia*.** The 1.0 app ran too slowly on a real low-end phone, so 1.1 rebuilt performance first: every graphics mode is tuned to stay smooth, quality settings genuinely change resolution, draw distance and traffic density, and an auto-governor steps settings down by itself if the frame rate drops. Inside that speed budget the world got more real — painted faces and hands, textured buildings and roads, detailed vehicles with interiors, solid collision physics, car damage, fire and explosions, hit-by-car consequences, proper cutscenes, and eating you can watch. The map is now clickable with destinations and place icons, aim toggles instead of needing a hold, tutorials and subtitles clear themselves away, mission tags minimise until you tap them, and each gun class — pistol, SMG, shotgun, assault, sniper — behaves like itself. Saves from 1.0 load unchanged; the save schema didn't move at all.
 
@@ -23,7 +25,7 @@ You don't need Android Studio. GitHub builds it:
 
 1. Open the **Actions** tab of this repository.
 2. Pick the newest **Android APK** run (or press **Run workflow** to start one).
-3. When it's green, download the **`bongo-city-debug-apk`** artifact at the bottom and unzip it — inside is `bongo-city-1.1-debug.apk`.
+3. When it's green, download the **`bongo-city-debug-apk`** artifact at the bottom and unzip it — inside is `bongo-city-1.2-debug.apk`.
 4. Send the APK to the phone however you like (USB, WhatsApp to yourself, Drive), tap it, and allow "install unknown apps" for your file manager when Android asks. That prompt is normal for any APK that didn't come from the Play Store.
 5. Turn the phone sideways. Karibu mjini.
 
@@ -78,7 +80,7 @@ The game didn't get rewritten; it got a shell and a save layer.
 
 **Photos and exports.** Photo mode's share button opens the real Android share sheet; *Hifadhi picha* writes to `Documents/BongoCity/` where the gallery can find it. Save export shares the JSON file the same way. In a plain browser all three fall back to downloads, so `npm run dev` stays one codebase.
 
-**Permissions.** Almost none, on purpose. No location, contacts, camera or storage permission — files leave through the share sheet. The one `INTERNET` permission is Capacitor's default for its local `https://localhost` WebView server; the game itself makes zero network calls, and you can verify that by searching `src/` for a URL — the only hit is the SVG namespace inside an inline film-grain data URI, which fetches nothing.
+**Permissions.** Almost none, on purpose. No location, contacts, camera or storage permission — files leave through the share sheet. The one `INTERNET` permission started as Capacitor's default for its local `https://localhost` WebView server, and since 1.2 it also serves the in-game phone's *Mtandao* browser — a sandboxed iframe that loads real web pages (Wikipedia, OpenStreetMap, BBC Swahili, or any link you paste) only when you open it. Some sites refuse to be framed and show blank; the browser's "Nje" button opens those outside the game. Everything else stays offline, and you can verify that by searching `src/` for a URL: outside `phone12.tsx` the only hit is the SVG namespace inside an inline film-grain data URI, which fetches nothing.
 
 ### Project map
 
@@ -91,7 +93,9 @@ src/
   App.tsx, ui*.tsx menus, HUD, phone, photo mode, save slots, settings
   api.ts          local saves (the old server, now on-device)
   native.ts       Android shell: back, lifecycle, share sheet
-  assets/         three loading paintings + Archivo (SIL OFL)
+  models.ts       the 131 real 3D models and how the engine uses them
+  phone12.tsx     the modern phone: apps, club, BongoBet, real browser
+  assets/         models/ (131 GLBs) + three loading paintings + Archivo (SIL OFL)
 android/          the Capacitor Android project (committed, hand-tuned)
 resources/        icon and splash sources, including a 512px Play icon
 .github/workflows/android.yml   APK + AAB on every push
@@ -102,7 +106,7 @@ resources/        icon and splash sources, including a 512px Play icon
 ## Honest notes before the first phone test
 
 - **Voices.** Android's WebView generally doesn't provide the Web Speech API, so the English voices that speak in a desktop browser will likely stay silent in the app. The game already handles this gracefully — subtitles carry every line, and voices can be switched off in Settings. If voices matter on the phone, the real fix is a native text-to-speech plugin (or recorded lines), and that's a deliberate next step, not a patch. The decision from Stage 3 still stands: no robot pretending to speak Swahili.
-- **Performance.** Honestly: 1.0 was too slow on the target phone (an Infinix SMART 20), even on Low, and 1.1 is the answer to that test — a performance rebuild with real quality tiers and an auto-governor, measured smooth in testing here but not yet re-tested as an installed APK on that phone. Settings → Picha has an FPS meter that tells the truth. Judge it on long sessions — a full Barabara Kuu drive, a turf war at night in the rain — because heat, not the first minute, decides how a phone game feels.
+- **Performance.** Honestly: 1.0 was too slow on the target phone (an Infinix SMART 20), even on Low; 1.1 answered with a performance rebuild, real quality tiers and an auto-governor, and 1.2's real models are lighter than the code meshes they replaced (a person is about two draw calls now). This 1.2 export is verified by a clean CI-style build here, but it has not yet been re-tested as an installed APK on that phone — the first install is the real test. Settings → Picha has an FPS meter that tells the truth. Judge it on long sessions — a full Barabara Kuu drive, a turf war at night in the rain — because heat, not the first minute, decides how a phone game feels.
 - **Cutouts and gestures.** The HUD uses safe-area padding, but camera cutouts vary. Worth a look at the minimap and photo-mode shutter on the target phone, with gesture navigation on.
 - **Debug APK.** The installable build is a debug build: perfectly playable, slightly larger and slower to start than a signed release, and Android may warn you about it in the way it warns about all sideloaded apps.
 
@@ -119,6 +123,6 @@ Nothing here is published, and no store account exists. When Lupin says go, the 
 
 ## Credits and rights
 
-BONGO CITY is original work: original characters, original paintings, synthesized radio and engine notes, procedural everything else. Real Tanzanian place names appear descriptively, the way they'd appear on a road sign. Archivo is bundled under the SIL Open Font License (see `src/assets/fonts/`), and Three.js, React, Vite, Tailwind and Capacitor are each under their own open-source licenses.
+BONGO CITY is original work: original characters, original paintings, synthesized radio and engine notes. The 3D models are all CC0 (public domain, commercial use, no attribution required) — mostly Kenney's kits, plus Quaternius guns and zebra and a couple of individual models via Poly Pizza; `MODELS-LICENCES.md` records every source and how each licence was verified, credited with thanks anyway. Real Tanzanian place names appear descriptively, the way they'd appear on a road sign. Archivo is bundled under the SIL Open Font License (see `src/assets/fonts/`), and Three.js, React, Vite, Tailwind and Capacitor are each under their own open-source licenses.
 
 Built by Lupin and Musye, stage by stage, mostly overnight. *Kariakoo hadi Mwanza, kila mlango unafunguka.*

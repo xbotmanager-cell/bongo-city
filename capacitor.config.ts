@@ -1,8 +1,11 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 
-// BONGO CITY as an Android app. The game makes zero network calls —
-// saves are local files, the font and the paintings ship inside — and
-// this config keeps it that way: no remote server, no mixed content.
+// BONGO CITY as an Android app. The game itself makes zero network
+// calls — saves are local files, the models, font and paintings ship
+// inside. The one exception is deliberate: the in-game phone's Mtandao
+// browser loads real web pages in a sandboxed iframe when the player
+// opens it. Top-level navigation still goes nowhere external, and
+// there is no remote server and no mixed content.
 const config: CapacitorConfig = {
   appId: "com.bongocity.game",
   appName: "BONGO CITY",
@@ -17,7 +20,8 @@ const config: CapacitorConfig = {
   },
   server: {
     androidScheme: "https",
-    // Nothing external to navigate to, ever.
+    // The app frame never navigates anywhere external. The phone
+    // browser is a sandboxed subframe, not a navigation.
     allowNavigation: [],
   },
   plugins: {

@@ -5,7 +5,7 @@
 // writeSave, restoreBackup, clearSave), so App.tsx never noticed the move.
 // The Zod schema below is the server's schema verbatim: it stays the judge
 // of what a valid save is, and because every stage added its fields with
-// defaults, a Stage 1 save still loads in 1.1 — including one exported
+// defaults, a Stage 1 save still loads in 1.2 — including one exported
 // from the web version and imported here.
 //
 // Storage: Capacitor Filesystem (app-private Data directory) in the
@@ -48,7 +48,7 @@ const saveSchema = z.object({
   itemsBought: z.number().int().min(0).default(0),
   mealsEaten: z.number().int().min(0).default(0),
   // Stage 3 voices: English speech, Swahili subtitles by default
-  subtitles: z.enum(["sw", "en", "off"]).default("sw"),
+  subtitles: z.enum(["sw", "en", "off"]).default("off"),
   voices: z.boolean().default(true),
   // Stage 4: the whole story — progress, choices, love, guns, races, phone
   s4: z.object({
@@ -237,6 +237,54 @@ const saveSchema = z.object({
   }),
   // Stage 10 settings completeness. All optional-with-defaults so an
   // older save simply inherits the sensible 1.0 defaults.
+  // 1.2: four playable lives + the real economy. Defaults keep every
+  // older save loading; balances migrate in-game, never deleted.
+  s12: z.object({
+    char: z.string().max(20).default("baraka"),
+    unlocked: z.array(z.string().max(20)).max(8).default(["baraka"]),
+    wallets: z.record(z.string().max(20), z.object({
+      cash: z.number().int().min(0), bank: z.number().int().min(0),
+      x: z.number(), z: z.number(), heading: z.number(),
+    })).default({}),
+    loan: z.number().int().min(0).default(0),
+    capital: z.number().int().min(0).default(0),
+    inflation: z.number().min(1).max(1.5).default(1),
+    econMigrated: z.boolean().default(false),
+    millionToast: z.boolean().default(false),
+    hangouts: z.number().int().min(0).default(0),
+    switches: z.number().int().min(0).default(0),
+    friendship: z.record(z.string().max(20), z.number().int().min(0)).default({}),
+    // the club you own, BongoBet's ledger, witness clips, your notes
+    club: z.object({
+      owned: z.boolean().default(false), name: z.string().max(40).default("Klabu ya Pwani"),
+      level: z.number().int().min(1).max(5).default(1), staff: z.number().int().min(0).max(12).default(3),
+      dj: z.number().int().min(0).max(3).default(0), fee: z.number().int().min(0).default(10000),
+      till: z.number().min(0).default(0), hype: z.number().min(0).max(100).default(34),
+      nights: z.number().int().min(0).default(0), earned: z.number().min(0).default(0),
+      lastGuests: z.number().int().min(0).default(0), lastNet: z.number().default(0), party: z.number().min(0).default(0),
+    }).default({ owned: false, name: "Klabu ya Pwani", level: 1, staff: 3, dj: 0, fee: 10000,
+      till: 0, hype: 34, nights: 0, earned: 0, lastGuests: 0, lastNet: 0, party: 0 }),
+    bet: z.object({
+      staked: z.number().min(0).default(0), won: z.number().min(0).default(0),
+      lost: z.number().min(0).default(0), bets: z.number().int().min(0).default(0),
+      day: z.number().int().default(-1), dayStaked: z.number().min(0).default(0),
+      biggest: z.number().min(0).default(0),
+    }).default({ staked: 0, won: 0, lost: 0, bets: 0, day: -1, dayStaked: 0, biggest: 0 }),
+    feed: z.array(z.object({
+      t: z.number(), what: z.string().max(120), place: z.string().max(80),
+      stars: z.number().int().min(0).max(5), who: z.string().max(40),
+    })).max(24).default([]),
+    notes: z.array(z.string().max(400)).max(40).default([]),
+    phones: z.record(z.string().max(20), z.number().int().min(0).max(3)).default({}),
+  }).default({
+    char: "baraka", unlocked: ["baraka"], wallets: {}, loan: 0, capital: 0,
+    inflation: 1, econMigrated: false, millionToast: false,
+    hangouts: 0, switches: 0, friendship: {},
+    club: { owned: false, name: "Klabu ya Pwani", level: 1, staff: 3, dj: 0, fee: 10000,
+      till: 0, hype: 34, nights: 0, earned: 0, lastGuests: 0, lastNet: 0, party: 0 },
+    bet: { staked: 0, won: 0, lost: 0, bets: 0, day: -1, dayStaked: 0, biggest: 0 },
+    feed: [], notes: [], phones: {},
+  }),
   difficulty: z.enum(["mpole", "kawaida", "shujaa"]).default("kawaida"),
   fpsMeter: z.boolean().default(false),
   dynamicRes: z.boolean().default(true),

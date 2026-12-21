@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as RPE, typ
 import { api, type ApiResponse } from "./api";
 import { exitApp, exportTextFile, onAppBackground, onBackButton } from "./native";
 import {
-createGame, newInput, FRESH_START, ITEMS, CATALOG, OUTFIT_NAMES, DEFAULT_SETTINGS, detectQuality11,
-type GameHandle, type Hud, type Settings, type StartState,
+createGame, loadModels, newInput, FRESH_START, ITEMS, CATALOG, OUTFIT_NAMES, DEFAULT_SETTINGS, detectQuality11,
+TOWNS12, CHARS12, type GameHandle, type Hud, type Settings, type StartState,
 } from "./game";
 import { ObjectiveHud, CutsceneUI, WeaponUI, PassedFailed, Panel4UI, PhoneUI } from "./ui4";
 import { Panel5UI, ScopeUI, Stage5Hud } from "./ui5";
@@ -17,6 +17,36 @@ Settings10, TROPHIES10, Trophies10, Tutorial10, trophiesEarned10,
 type PhotoState10, type SlotInfo10, type Trophy10, type TutorialSignals10,
 } from "./ui10";
 import { VERSION10 } from "./story10";
+import { Ico, ItemIco, WeaponIco, WeatherIco, type IconName } from "./icons";
+// action-chip icons: game code sends a letter or a legacy glyph;
+// the HUD speaks one SVG language
+/** What the round button should show, read from the prompt itself:
+ *  a car door for vehicles, a door for buildings, a cart for shops,
+ *  a chat bubble for people. Words shrink to a name chip. */
+function promptIcon(text: string, driving: boolean): { icon: IconName; name: string } {
+  const t = text.toLowerCase();
+  const name = text.replace(/^(ingia|fungua|nenda|tazama|enter|open|talk to|ongea na|panda|chukua|nunua)\s+/i, "")
+    .split(" — ")[0]?.split(" · ")[0]?.trim() || text;
+  if (driving) return { icon: "door", name: "Shuka" };
+  if (/gari|bajaj|boda|daladala|basi|treni|sgr|boti|ndege|gari la|endesha|panda|baiskeli|skate|helikopta|feri/.test(t))
+    return { icon: /treni|sgr/.test(t) ? "train" : /boti|feri/.test(t) ? "boat" : /ndege/.test(t) ? "plane" : /baiskeli|boda/.test(t) ? "bike" : "car", name };
+  if (/duka|nunua|soko|kiosk|mgahawa|hoteli|baa|klabu|gereji|benki|hospitali|shule|ofisi|nyumba|mlango|ingia/.test(t))
+    return { icon: /duka|soko|nunua/.test(t) ? "cart" : /benki/.test(t) ? "bank" : /nyumba/.test(t) ? "home" : "door", name };
+  if (/ongea|mama|deo|neema|omari|mtu|rafiki|miadi|tumia muda/.test(t)) return { icon: "message", name };
+  if (/pesa|mkoba|chukua|loot|tazama mwili/.test(t)) return { icon: "wallet", name };
+  if (/kazi|mzigo|beba/.test(t)) return { icon: "briefcase", name };
+  return { icon: "sparkle", name };
+}
+const ACTION_ICON: Record<string, IconName> = {
+  "♥": "heart", "🏁": "race", "💼": "briefcase", "🚩": "flag", "★": "star",
+  "🔫": "crosshair", "⏳": "timer", "💰": "wallet", "loot": "bag", "🎣": "fish",
+  "⛵": "sail", "⛴": "ferry", "✈": "plane", "🥥": "fruit", "🔧": "wrench",
+  "⛽": "fuel", "🌙": "moon", "🧵": "route", "🛺": "car", "◆": "nav",
+};
+function ActionGlyph({ icon }: { icon: string }) {
+  const n = ACTION_ICON[icon];
+  return n ? <Ico n={n} size={19} sw={2.2} /> : <span className="text-[15px] font-black">{icon}</span>;
+}
 import load1 from "./assets/load1.webp";
 import load2 from "./assets/load2.webp";
 import load3 from "./assets/load3.webp";
@@ -86,7 +116,7 @@ const LOAD_STEPS = [
   "Testing lifts and stairwells", "Waking Baraka, Neema and Deo",
   "Plotting Kifaru's mall", "Stocking Salu's back room", "Charging Baraka's phone",
   "Lining up Zawadi's racers", "Opening Zawadi Customs", "Filling petrol stations", "Tuning Bongo Radio",
-  "Rigging Mzee Juma's dhow", "Sailing MV Bongoyo to the islands", "Growing the coral reef", "Fuelling Zuhura's Pwani Cub", "Sewing a kitenge parachute", "Paving Barabara Kuu to Mwanza", "Raising Bunge and the Clock Tower", "Balancing Bismarck Rock", "Waking the Mikumi pride", "Planting Msolwa's maize", "Fuelling MV Ukerewe", "Putting ten houses up for sale", "Opening Nyumbani Furniture", "Chalking Chuma Gym bars", "Cutting tanzanite rings", "Walking Simba the dog", "Polishing forty trophies", "Counting the honest 100%", "Backing up three save slots", "Loading the photo camera", "Writing the epilogue days", "Karibu nyumbani, Baraka — 1.1",
+  "Rigging Mzee Juma's dhow", "Sailing MV Bongoyo to the islands", "Growing the coral reef", "Fuelling Zuhura's Pwani Cub", "Sewing a kitenge parachute", "Paving Barabara Kuu to Mwanza", "Raising Bunge and the Clock Tower", "Balancing Bismarck Rock", "Waking the Mikumi pride", "Planting Msolwa's maize", "Fuelling MV Ukerewe", "Putting ten houses up for sale", "Opening Nyumbani Furniture", "Chalking Chuma Gym bars", "Cutting tanzanite rings", "Walking Simba the dog", "Polishing forty trophies", "Counting the honest 100%", "Backing up three save slots", "Loading the photo camera", "Writing the epilogue days", "Karibu nyumbani, Baraka — 1.2",
 ];
 
 function Logo({ size = "lg" }: { size?: "lg" | "sm" }) {
@@ -103,7 +133,7 @@ function Logo({ size = "lg" }: { size?: "lg" | "sm" }) {
           <span className="flex-1 bg-[#00a3dd]" />
         </div>
         <span className="text-[11px] font-extrabold uppercase tracking-[0.34em] text-white/90 [text-shadow:0_1px_6px_rgba(0,0,0,.9)]">
-          Tanzania&nbsp;·&nbsp;1.1
+          Tanzania&nbsp;·&nbsp;1.2
         </span>
       </div>
     </div>
@@ -131,27 +161,25 @@ function Artwork({ index, dim = 0 }: { index: number; dim?: number }) {
 }
 
 // ---------------- loading screen ----------------
-function Loading({ onDone }: { onDone: () => void }) {
-  const [progress, setProgress] = useState(0);
+function Loading({ progress, detail, ready, onDone }: {
+  progress: number; detail: string; ready: boolean; onDone: () => void;
+}) {
   const [art, setArt] = useState(0);
   const [tip, setTip] = useState(() => Math.floor(Math.random() * TIPS.length));
-  const doneRef = useRef(false);
+  // The bar is the real work — every 3D model, the paintings, the font
+  // and the save check, counted as they actually finish. There is no
+  // Skip and no fake timer: the menu opens when the country is loaded,
+  // and gameplay is never entered half-loaded.
   useEffect(() => {
-    const t0 = performance.now();
-    const DURATION = 6800;
-    let raf = 0;
-    const tick = (now: number) => {
-      const t = Math.min(1, (now - t0) / DURATION);
-      const eased = t + Math.sin(t * Math.PI * 5) * 0.028 * (1 - t);
-      setProgress(Math.min(100, Math.max(0, eased * 100)));
-      if (t < 1) raf = requestAnimationFrame(tick);
-      else if (!doneRef.current) { doneRef.current = true; setTimeout(onDone, 450); }
-    };
-    raf = requestAnimationFrame(tick);
-    const artTimer = setInterval(() => setArt((a) => (a + 1) % ART.length), 2400);
-    const tipTimer = setInterval(() => setTip((a) => (a + 1) % TIPS.length), 3400);
-    return () => { cancelAnimationFrame(raf); clearInterval(artTimer); clearInterval(tipTimer); };
-  }, [onDone]);
+    const artTimer = setInterval(() => setArt((x) => (x + 1) % ART.length), 3400);
+    const tipTimer = setInterval(() => setTip((x) => (x + 1) % TIPS.length), 4200);
+    return () => { clearInterval(artTimer); clearInterval(tipTimer); };
+  }, []);
+  useEffect(() => {
+    if (!ready) return;
+    const t = setTimeout(onDone, 700); // a beat at 100%, then the menu
+    return () => clearTimeout(t);
+  }, [ready, onDone]);
   const step = LOAD_STEPS[Math.min(LOAD_STEPS.length - 1, Math.floor(progress / 100 * LOAD_STEPS.length))] ?? "";
   return (
     <div className="absolute inset-0 overflow-hidden text-white">
@@ -159,20 +187,16 @@ function Loading({ onDone }: { onDone: () => void }) {
       <div className="absolute left-5 top-4 sm:left-8 sm:top-6" style={{ animation: "bc-fadein .9s ease both" }}>
         <Logo />
       </div>
-      <button type="button" onClick={() => { if (!doneRef.current) { doneRef.current = true; onDone(); } }}
-        className="bc-btn absolute right-4 top-4 rounded-full border border-white/35 bg-black/35 px-4 py-1.5 text-[11px] font-extrabold uppercase tracking-[0.2em] text-white/85 backdrop-blur-sm">
-        Skip
-      </button>
       <div className="absolute right-6 top-1/2 flex -translate-y-1/2 flex-col gap-2">
         {ART.map((_, i) => (
           <span key={i} className={`block w-[3px] rounded-full transition-all duration-500 ${i === art ? "h-9 bg-white" : "h-4 bg-white/35"}`} />
         ))}
       </div>
       <div className="absolute inset-x-0 bottom-0 px-5 pb-5 sm:px-8 sm:pb-7">
-        <div className="mb-4 flex items-end justify-between gap-6">
-          <div className="min-w-0 max-w-[560px]" style={{ animation: "bc-fadein .8s .15s ease both" }}>
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+          <div className="min-w-[200px] max-w-[560px] flex-1" style={{ animation: "bc-fadein .8s .15s ease both" }}>
             <div className="mb-1 flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[0.3em] text-[#fcd116]">
-              <span className="inline-block h-[2px] w-6 bg-[#fcd116]" /> Tip
+              <span className="inline-block h-[2px] w-6 bg-[#fcd116]" /> Tip {tip + 1}/{TIPS.length}
             </div>
             <p key={tip} className="text-[13px] font-semibold leading-snug text-white/95 [text-shadow:0_1px_8px_rgba(0,0,0,.9)] sm:text-[15px]"
               style={{ animation: "bc-fadein .6s ease both" }}>
@@ -182,15 +206,16 @@ function Loading({ onDone }: { onDone: () => void }) {
           <div className="flex shrink-0 items-center gap-3 pb-0.5">
             <div className="text-right">
               <div className="text-[13px] font-extrabold uppercase tracking-[0.14em] [text-shadow:0_1px_8px_rgba(0,0,0,.9)]">{step}</div>
-              <div className="text-[11px] font-bold tabular-nums text-white/70">{Math.floor(progress)}%</div>
+              <div className="text-[11px] font-bold tabular-nums text-white/85">{ready ? "Tayari — karibu mjini" : detail} · {Math.floor(progress)}%</div>
             </div>
-            <svg width="30" height="30" viewBox="0 0 30 30" style={{ animation: "bc-spin 1s linear infinite" }} aria-hidden>
+            <svg width="30" height="30" viewBox="0 0 30 30" style={ready ? undefined : { animation: "bc-spin 1s linear infinite" }} aria-hidden>
               <circle cx="15" cy="15" r="12.5" fill="none" stroke="rgba(255,255,255,.22)" strokeWidth="3" />
               <path d="M15 2.5 A12.5 12.5 0 0 1 27.5 15" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
             </svg>
           </div>
         </div>
-        <div className="h-[5px] overflow-hidden rounded-full bg-white/20 shadow-[inset_0_1px_3px_rgba(0,0,0,.6)]">
+        <div className="h-[5px] overflow-hidden rounded-full bg-white/20 shadow-[inset_0_1px_3px_rgba(0,0,0,.6)]"
+          role="progressbar" aria-label="Loading Bongo City" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(progress)}>
           <div className="h-full rounded-full transition-[width] duration-150 ease-linear"
             style={{
               width: `${progress}%`,
@@ -202,7 +227,7 @@ function Loading({ onDone }: { onDone: () => void }) {
         </div>
         <div className="mt-2.5 flex justify-between text-[9.5px] font-bold uppercase tracking-[0.24em] text-white/45">
           <span>An original Tanzania open world</span>
-          <span className="hidden sm:inline">BONGO CITY 1.1 — Uhalisia</span>
+          <span className="hidden sm:inline">BONGO CITY 1.2 — Watu Halisi</span>
         </div>
       </div>
     </div>
@@ -210,23 +235,34 @@ function Loading({ onDone }: { onDone: () => void }) {
 }
 
 // ---------------- shared UI ----------------
-function MenuItem({ label, sub, onClick, accent }: {
-  label: string; sub?: string; onClick: () => void; accent?: boolean;
+function MenuItem({ label, sub, onClick, accent, icon }: {
+  label: string; sub?: string; onClick: () => void; accent?: boolean; icon?: IconName;
 }) {
   return (
     <button type="button" onClick={onClick}
-      className="group relative w-full overflow-hidden whitespace-normal rounded-r-md py-2 pl-4 pr-3 text-left transition-all duration-150 hover:translate-x-1.5 active:translate-x-1.5">
-      <span className={`absolute inset-0 origin-left scale-x-0 transition-transform duration-200 group-hover:scale-x-100 group-active:scale-x-100
-        ${accent ? "bg-gradient-to-r from-[#fcd116] via-[#fcd116]/85 to-transparent" : "bg-gradient-to-r from-white/90 via-white/60 to-transparent"}`} />
-      <span className="absolute left-0 top-0 h-full w-[3px] bg-[#fcd116] opacity-0 transition-opacity group-hover:opacity-100" />
-      <span className="relative block text-[19px] font-black uppercase italic leading-none tracking-wide text-white transition-colors [text-shadow:0_2px_10px_rgba(0,0,0,.85)] group-hover:text-[#0b1116] group-hover:[text-shadow:none] sm:text-[22px]">
-        {label}
-      </span>
-      {sub && (
-        <span className="relative mt-1 block text-[10.5px] font-bold uppercase tracking-[0.18em] text-white/65 transition-colors group-hover:text-black/60">
-          {sub}
+      className="group relative flex w-full items-center gap-3 overflow-hidden whitespace-normal rounded-xl py-2 pl-3 pr-3 text-left transition-all duration-200 hover:translate-x-1.5 active:translate-x-1.5">
+      <span className={`absolute inset-0 origin-left scale-x-0 rounded-xl transition-transform duration-200 group-hover:scale-x-100 group-active:scale-x-100
+        ${accent ? "bg-gradient-to-r from-[#fcd116] via-[#fcd116]/85 to-transparent" : "bg-gradient-to-r from-white/90 via-white/55 to-transparent"}`} />
+      {icon && (
+        <span className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border transition-colors
+          ${accent ? "border-[#fcd116]/70 bg-[#fcd116]/15 text-[#fcd116] group-hover:border-black/30 group-hover:bg-black/10 group-hover:text-black"
+            : "border-white/25 bg-black/35 text-white/90 group-hover:border-black/25 group-hover:bg-black/10 group-hover:text-black"}`}>
+          <Ico n={icon} size={18} sw={2.1} />
         </span>
       )}
+      <span className="relative min-w-0">
+        <span className="block text-[19px] font-black uppercase italic leading-none tracking-wide text-white transition-colors [text-shadow:0_2px_10px_rgba(0,0,0,.85)] group-hover:text-[#0b1116] group-hover:[text-shadow:none] sm:text-[22px]">
+          {label}
+        </span>
+        {sub && (
+          <span className="mt-1 block text-[10.5px] font-bold uppercase tracking-[0.18em] text-white/65 transition-colors group-hover:text-black/60">
+            {sub}
+          </span>
+        )}
+      </span>
+      <span className="relative ml-auto text-white/0 transition-all duration-200 group-hover:translate-x-0.5 group-hover:text-black/70">
+        <Ico n="chevR" size={18} sw={2.6} />
+      </span>
     </button>
   );
 }
@@ -240,7 +276,7 @@ function HoldBtn({ label, sub, onHold, size = 62, className = "", children }: {
   return (
     <button type="button" aria-label={label}
       onPointerDown={down} onPointerUp={up} onPointerCancel={up} onContextMenu={(e) => e.preventDefault()}
-      className={`bc-btn flex flex-col items-center justify-center rounded-full border border-white/35 bg-black/30 text-white backdrop-blur-[3px] ${className}`}
+      className={`bc-btn bc-touch flex flex-col items-center justify-center rounded-full text-white ${className}`}
       style={{ width: size, height: size }}>
       {children}
       {sub && <span className="text-[8px] font-extrabold uppercase tracking-[0.14em] text-white/75">{sub}</span>}
@@ -271,15 +307,15 @@ function Joystick({ input }: { input: ReturnType<typeof newInput> }) {
   const end = () => { pid.current = null; setKnob({ x: 0, y: 0 }); input.joyX = 0; input.joyY = 0; };
   return (
     <div ref={baseRef} role="application" aria-label="Movement joystick"
-      className="bc-btn relative h-[118px] w-[118px] rounded-full border border-white/30 bg-black/25 backdrop-blur-[3px]"
+      className="bc-btn bc-touch relative h-[122px] w-[122px] rounded-full"
       onPointerDown={(e) => { e.preventDefault(); pid.current = e.pointerId; (e.target as HTMLElement).setPointerCapture?.(e.pointerId); move(e); }}
       onPointerMove={(e) => { if (e.pointerId === pid.current) move(e); }}
       onPointerUp={end} onPointerCancel={end}>
-      <span className="absolute left-1/2 top-2 -translate-x-1/2 text-[9px] text-white/50">▲</span>
-      <span className="absolute bottom-2 left-1/2 -translate-x-1/2 text-[9px] text-white/50">▼</span>
-      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[9px] text-white/50">◀</span>
-      <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[9px] text-white/50">▶</span>
-      <div className="absolute left-1/2 top-1/2 h-[52px] w-[52px] rounded-full border border-white/50 bg-gradient-to-b from-white/45 to-white/15 shadow-[0_4px_14px_rgba(0,0,0,.45)]"
+      <span className="absolute left-1/2 top-1.5 -translate-x-1/2 text-white/45"><Ico n="chevU" size={13} sw={2.8} /></span>
+      <span className="absolute bottom-1.5 left-1/2 -translate-x-1/2 text-white/45"><Ico n="chevD" size={13} sw={2.8} /></span>
+      <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-white/45"><Ico n="chevL" size={13} sw={2.8} /></span>
+      <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-white/45"><Ico n="chevR" size={13} sw={2.8} /></span>
+      <div className="absolute left-1/2 top-1/2 h-[54px] w-[54px] rounded-full border border-white/55 bg-gradient-to-b from-white/50 to-white/15 shadow-[0_6px_18px_rgba(0,0,0,.5),inset_0_1px_0_rgba(255,255,255,.5)]"
         style={{ transform: `translate(calc(-50% + ${knob.x}px), calc(-50% + ${knob.y}px))` }} />
     </div>
   );
@@ -292,8 +328,11 @@ function Speedo({ kmh, gear, damage }: { kmh: number; gear: string; damage: numb
   return (
     <div className="relative h-[118px] w-[118px] shrink-0">
       <svg viewBox="0 0 120 120" className="h-full w-full drop-shadow-[0_4px_16px_rgba(0,0,0,.55)]">
-        <circle cx="60" cy="60" r="57" fill="rgba(6,10,14,.72)" stroke="rgba(255,255,255,.28)" strokeWidth="1.5" />
+        <circle cx="60" cy="60" r="57" fill="rgba(6,11,17,.66)" stroke="rgba(255,255,255,.3)" strokeWidth="1.5" />
         <circle cx="60" cy="60" r="50" fill="none" stroke="rgba(255,255,255,.1)" strokeWidth="6" />
+        <circle cx="60" cy="60" r="50" fill="none" stroke={kmh >= 160 ? "#ff5040" : "#fcd116"} strokeWidth="6" strokeLinecap="round"
+          strokeDasharray={`${Math.min(1, kmh / max) * 235.6} 314.2`} transform="rotate(135 60 60)"
+          style={{ transition: "stroke-dasharray .12s linear" }} />
         {ticks.map((t) => {
           const ang = (-225 + (t / max) * 270) * Math.PI / 180;
           const x1 = 60 + Math.sin(ang) * 46, y1 = 60 - Math.cos(ang) * 46;
@@ -345,7 +384,7 @@ function GamePanel({ hud, game, subtitles }: {
   return (
     <div className="absolute inset-x-0 bottom-0 z-20 flex justify-center px-3 pb-safe sm:px-6"
       style={{ animation: "bc-fadein .25s ease both" }}>
-      <div className="mb-3 w-[min(760px,100%)] overflow-hidden rounded-xl border border-white/20 bg-[#0a1016]/92 shadow-2xl backdrop-blur-md">
+      <div className="bc-glass mb-3 w-[min(760px,100%)] overflow-hidden rounded-2xl" style={{ animation: "bc-rise .3s var(--bc-spring) both" }}>
         <div className="flex items-start justify-between gap-3 bg-gradient-to-r from-[#14532d] via-[#0e3a2a] to-[#0a1016] px-4 py-2.5">
           <div className="min-w-0">
             <div className="truncate text-[15px] font-black uppercase italic tracking-wide text-white">{p.title}</div>
@@ -356,7 +395,7 @@ function GamePanel({ hud, game, subtitles }: {
             <div className="text-[9.5px] font-bold uppercase tracking-widest text-white/55">Benki {tzs(hud.bank)}</div>
           </div>
           <button type="button" aria-label="Close panel" onClick={() => game()?.closePanel()}
-            className="bc-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/35 text-white">✕</button>
+            className="bc-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/35 text-white"><Ico n="x" size={15} sw={2.6} /></button>
         </div>
         {subtitles !== "off" && line && (
           <p className="px-4 pt-2 text-center text-[13px] font-bold italic leading-snug text-white/95">
@@ -379,7 +418,7 @@ function GamePanel({ hud, game, subtitles }: {
                     aria-label={`Buy ${it.name} for ${tzs(price)}`}
                     className={`bc-btn rounded-lg border px-2.5 py-2 text-left transition-colors ${afford ? "border-white/15 bg-white/6 hover:border-[#fcd116]/80" : "border-white/8 bg-black/30 opacity-55"}`}>
                     <span className="flex items-center gap-2">
-                      <span className="text-[20px] leading-none">{it.icon}</span>
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-white/8 text-[#fcd116]"><ItemIco id={id} kind={it.kind} size={20} /></span>
                       <span className="min-w-0">
                         <span className="block truncate text-[12px] font-black leading-tight text-white">{it.name}</span>
                         <span className="block truncate text-[9.5px] font-semibold text-white/50">{it.en}</span>
@@ -387,10 +426,12 @@ function GamePanel({ hud, game, subtitles }: {
                     </span>
                     <span className="mt-1 flex items-center justify-between">
                       <span className={`text-[11.5px] font-black tabular-nums ${afford ? "text-[#7be495]" : "text-[#ff8a7a]"}`}>
-                        {owned ? "Umeinunua ✓" : tzs(price)}
+                        {owned ? "Umeinunua" : tzs(price)}
                       </span>
-                      <span className="text-[9px] font-bold uppercase tracking-wide text-white/45">
-                        {[it.hunger ? `🍽${it.hunger}` : "", it.health && it.health > 0 ? `♥${it.health}` : "", it.stamina ? `⚡${it.stamina}` : ""].filter(Boolean).join(" ")}
+                      <span className="flex items-center gap-2 text-[9.5px] font-black tabular-nums text-white/55">
+                        {it.hunger ? <span className="flex items-center gap-0.5 text-[#ff9a3c]"><Ico n="food" size={11} sw={2.4} />{it.hunger}</span> : null}
+                        {it.health && it.health > 0 ? <span className="flex items-center gap-0.5 text-[#3ddc8e]"><Ico n="heart" size={11} sw={2.4} />{it.health}</span> : null}
+                        {it.stamina ? <span className="flex items-center gap-0.5 text-[#fcd116]"><Ico n="bolt" size={11} sw={2.4} />{it.stamina}</span> : null}
                       </span>
                     </span>
                   </button>
@@ -401,7 +442,7 @@ function GamePanel({ hud, game, subtitles }: {
               <div className="flex items-center gap-3 px-3 pb-3">
                 <button type="button" onClick={() => act(game()?.haggle())}
                   className="bc-btn rounded-full bg-[#fcd116] px-5 py-2 text-[12px] font-black uppercase tracking-widest text-black">
-                  🤝 Bembeleza · Haggle
+                  <span className="flex items-center gap-2"><Ico n="message" size={15} sw={2.4} /> Bembeleza · Haggle</span>
                 </button>
                 <span className="text-[11px] font-bold text-white/60">
                   {p.discount > 0 ? `Bei imeshuka ${Math.round(p.discount * 100)}%` : "Kariakoo, bei ya kwanza si bei ya mwisho"}
@@ -417,7 +458,7 @@ function GamePanel({ hud, game, subtitles }: {
             {hud.wardrobe.map((id) => (
               <button key={id} type="button" onClick={() => act(game()?.wear(id))}
                 className={`bc-btn rounded-lg border px-3 py-2.5 text-left ${hud.outfit === id ? "border-[#fcd116] bg-[#fcd116]/15" : "border-white/15 bg-white/6"}`}>
-                <span className="block text-[12.5px] font-black text-white">👕 {OUTFIT_NAMES[id] ?? id}</span>
+                <span className="flex items-center gap-2 text-[12.5px] font-black text-white"><Ico n="shirt" size={16} /> {OUTFIT_NAMES[id] ?? id}</span>
                 <span className="text-[10px] font-bold uppercase tracking-widest text-white/55">{hud.outfit === id ? "Umeivaa sasa" : "Vaa hii"}</span>
               </button>
             ))}
@@ -461,7 +502,7 @@ function GamePanel({ hud, game, subtitles }: {
             <button type="button" aria-label="Go to the rooftop"
               onClick={() => game()?.liftTo((p.floors ?? 0) + 1)}
               className={`bc-btn flex h-12 items-center justify-center rounded-full border-2 px-4 text-[12px] font-black uppercase tracking-wider ${(p.floor ?? 0) > (p.floors ?? 0) ? "border-[#fcd116] bg-[#fcd116] text-black" : "border-[#38b6d8]/70 bg-[#0a2430] text-[#aee2f2]"}`}>
-              ☀ Paa · Roof
+              <span className="flex items-center gap-1.5"><Ico n="sun" size={14} /> Paa · Roof</span>
             </button>
           </div>
         )}
@@ -494,7 +535,7 @@ function BagPanel({ hud, game, onBack }: { hud: Hud | null; game: () => GameHand
               <button key={id} type="button" disabled={!usable}
                 onClick={() => { const r = game()?.useItem(id); if (r) setMsg(r.msg); }}
                 className={`bc-btn rounded-lg border px-2.5 py-2 text-left ${usable ? "border-white/18 bg-white/7" : "border-white/8 bg-black/25 opacity-70"}`}>
-                <span className="block truncate text-[12px] font-black text-white">{it.icon} {it.name} {n > 1 ? `×${n}` : ""}</span>
+                <span className="flex items-center gap-2 truncate text-[12px] font-black text-white"><span className="text-[#fcd116]"><ItemIco id={id} kind={it.kind} size={17} /></span>{it.name} {n > 1 ? `×${n}` : ""}</span>
                 <span className="block text-[9.5px] font-bold uppercase tracking-wide text-white/50">
                   {usable ? "Gusa kula / tumia" : it.note ?? it.en}
                 </span>
@@ -508,13 +549,13 @@ function BagPanel({ hud, game, onBack }: { hud: Hud | null; game: () => GameHand
         {(hud?.wardrobe ?? ["street"]).map((id) => (
           <button key={id} type="button" onClick={() => { const r = game()?.wear(id); if (r) setMsg(r.msg); }}
             className={`bc-btn rounded-full border px-3.5 py-1.5 text-[11.5px] font-black ${hud?.outfit === id ? "border-[#fcd116] bg-[#fcd116] text-black" : "border-white/25 bg-black/50 text-white"}`}>
-            👕 {OUTFIT_NAMES[id] ?? id}
+            <span className="flex items-center gap-1.5"><Ico n="shirt" size={14} /> {OUTFIT_NAMES[id] ?? id}</span>
           </button>
         ))}
       </div>
       <button type="button" onClick={onBack}
         className="bc-btn mt-4 rounded border border-white/30 bg-black/45 px-5 py-2 text-[12px] font-extrabold uppercase tracking-[0.2em] text-white">
-        ← Back
+        <span className="flex items-center gap-1.5"><Ico n="chevL" size={14} sw={2.6} /> Back</span>
       </button>
     </div>
   );
@@ -546,7 +587,8 @@ function WorldMap({ game, onClose }: { game: () => GameHandle | null; onClose: (
     ["#ffb35c", "Chakula"], ["#e05c9a", "Mavazi"], ["#2ee6a8", "Benki/ATM"], ["#ff5040", "Hospitali"], ["#4a7dff", "Polisi"],
   ];
   return (
-    <div className="absolute inset-0 z-30 flex flex-col bg-[#08111a]" style={{ animation: "bc-fadein .25s ease both" }}>
+    <div className="absolute inset-0 z-30 flex flex-col bg-[#07131e]" style={{ animation: "bc-fadein .25s ease both" }}>
+      <div className="bc-flagbar shrink-0 rounded-none"><span /><span /><span /><span /><span /></div>
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
         <div>
           <h2 className="text-[16px] font-black uppercase italic leading-none text-white">Ramani · Tanzania — Barabara Kuu</h2>
@@ -554,13 +596,13 @@ function WorldMap({ game, onClose }: { game: () => GameHandle | null; onClose: (
         </div>
         <div className="flex items-center gap-2">
           <button type="button" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(0.7, z / 1.45))}
-            className="bc-btn flex h-9 w-9 items-center justify-center rounded-full border border-white/35 text-lg font-black text-white">−</button>
+            className="bc-btn bc-glass-soft flex h-9 w-9 items-center justify-center rounded-full text-white"><Ico n="minus" size={16} sw={2.6} /></button>
           <button type="button" aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(10, z * 1.45))}
-            className="bc-btn flex h-9 w-9 items-center justify-center rounded-full border border-white/35 text-lg font-black text-white">+</button>
+            className="bc-btn bc-glass-soft flex h-9 w-9 items-center justify-center rounded-full text-white"><Ico n="plus" size={16} sw={2.6} /></button>
           <button type="button" onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }}
             className="bc-btn rounded-full border border-white/35 px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-white">Reset</button>
           <button type="button" aria-label="Close map" onClick={onClose}
-            className="bc-btn flex h-9 w-9 items-center justify-center rounded-full bg-[#fcd116] font-black text-black">✕</button>
+            className="bc-btn flex h-9 w-9 items-center justify-center rounded-full bg-[#fcd116] font-black text-black shadow-[0_6px_18px_rgba(252,209,22,.4)]"><Ico n="x" size={16} sw={2.8} /></button>
         </div>
       </div>
       <canvas ref={ref} className="min-h-0 w-full flex-1 touch-none" aria-label="World map of Bongo City"
@@ -570,26 +612,36 @@ function WorldMap({ game, onClose }: { game: () => GameHandle | null; onClose: (
           const d = drag.current; drag.current = null;
           if (!d || Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 7) return;   // that was a pan
           const r = (e.target as HTMLElement).getBoundingClientRect();
-          const base = Math.min(r.width / 2380, r.height / 1380) * zoom;
-          const x = (e.clientX - r.left - r.width / 2 - pan.x) / base - 650;
-          const z = (e.clientY - r.top - r.height / 2 - pan.y) / base - 170;
+          const base = Math.min(r.width / 2620, r.height / 1620) * zoom;
+          const x = (e.clientX - r.left - r.width / 2 - pan.x) / base - 590;
+          const z = (e.clientY - r.top - r.height / 2 - pan.y) / base - 90;
           const q = game()?.setWaypoint11(x, z);
           if (q) setWp(q);
         }} onPointerCancel={() => { drag.current = null; }} />
       <div className="flex flex-wrap items-center gap-2 px-4 pt-2">
         {wp ? (
           <>
-            <span className="rounded-full border border-[#38b6ff] bg-[#06283e] px-3.5 py-1.5 text-[11.5px] font-black text-[#aee2ff]">
-              📍 {wp.name} · {wp.dist >= 1000 ? `${(wp.dist / 1000).toFixed(1)} km` : `${wp.dist} m`} · GPS imewashwa
+            <span className="bc-chip border border-[#38b6ff]/70 bg-[#06283e]/90 text-[#aee2ff]">
+              <Ico n="pin" size={14} sw={2.4} /> {wp.name} · {wp.dist >= 1000 ? `${(wp.dist / 1000).toFixed(1)} km` : `${wp.dist} m`} · GPS imewashwa
             </span>
             <button type="button" onClick={() => { game()?.clearWaypoint11(); setWp(null); }}
               className="bc-btn rounded-full border border-white/35 px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-white">Ondoa alama</button>
             <button type="button" onClick={onClose}
-              className="bc-btn rounded-full bg-[#38b6ff] px-4 py-1.5 text-[10px] font-black uppercase tracking-widest text-black">Twende ›</button>
+              className="bc-btn flex items-center gap-1 rounded-full bg-[#38b6ff] px-4 py-1.5 text-[10px] font-black uppercase tracking-widest text-black">Twende <Ico n="nav" size={12} sw={2.6} /></button>
           </>
         ) : (
-          <span className="text-[11px] font-extrabold text-white/65">📍 Gusa popote kwenye ramani kuweka alama — GPS itakuchorea njia ya barabarani.</span>
+          <span className="flex items-center gap-1.5 text-[11px] font-extrabold text-white/65"><Ico n="pin" size={14} className="text-[#38b6ff]" /> Gusa popote kwenye ramani kuweka alama — GPS itakuchorea njia ya barabarani.</span>
         )}
+      </div>
+      <div className="bc-scroll flex items-center gap-1.5 overflow-x-auto px-4 pt-2 pb-0.5">
+        <span className="flex shrink-0 items-center gap-1 text-[9.5px] font-black uppercase tracking-widest text-[#fcd116]"><Ico n="bus" size={13} /> Basi la mikoani · TZS 12,000</span>
+        {TOWNS12.map((t) => (
+          <button key={t.id} type="button" aria-label={`Safari ya basi kwenda ${t.name}, mkoa wa ${t.region}`}
+            onClick={() => { const r = game()?.travel12(t.x, t.z, t.name); if (r?.ok) onClose(); }}
+            className="bc-btn shrink-0 rounded-full border border-white/25 bg-white/[0.07] px-3 py-1.5 text-[10.5px] font-extrabold text-white">
+            {t.name} <span className="text-white/50">· {t.region}</span>
+          </button>
+        ))}
       </div>
       <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 px-4 py-2 pb-safe">
         {legend.map(([col, name]) => (
@@ -597,7 +649,7 @@ function WorldMap({ game, onClose }: { game: () => GameHandle | null; onClose: (
             <span className="h-2.5 w-2.5 rounded-[2px]" style={{ background: col }} />{name}
           </span>
         ))}
-        <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-[#fcd116]">▲ Wewe · ● alama za barabara · vuta ramani</span>
+        <span className="flex items-center gap-1 text-[9.5px] font-extrabold uppercase tracking-wider text-[#fcd116]"><Ico n="nav" size={11} sw={2.6} /> Wewe · alama za barabara · vuta ramani</span>
       </div>
     </div>
   );
@@ -619,7 +671,7 @@ const startOf10 = (save: Save): StartState => ({
   busted: save.busted, wasted: save.wasted, carjacks: save.carjacks, finesPaid: save.finesPaid,
   bank: save.bank, hunger: save.hunger, inventory: save.inventory, outfit: save.outfit,
   wardrobe: save.wardrobe, visited: save.visited, itemsBought: save.itemsBought, mealsEaten: save.mealsEaten,
-  s4: save.s4, s5: save.s5, s6: save.s6, s7: save.s7, s8: save.s8, s9: save.s9, s10: save.s10,
+  s4: save.s4, s5: save.s5, s6: save.s6, s7: save.s7, s8: save.s8, s9: save.s9, s10: save.s10, s12: save.s12,
 });
 type View10 = "" | "settings" | "help" | "slots" | "credits" | "trophies" | "completion" | "epilogue";
 
@@ -655,6 +707,7 @@ export function App() {
   const [savedNote, setSavedNote] = useState("");
   const [mapOpen, setMapOpen] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
+  const [charWheel, setCharWheel] = useState(false);
   const [exitConfirm, setExitConfirm] = useState(false); // Android back, last step
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -700,13 +753,21 @@ export function App() {
         if (r.save) {
           pickSlot(n);
           setSave(r.save);
-          setSettings(settingsOf10(r.save));
-          if (r.recovered) setSlotMsg(`Nafasi ${n} ilikuwa imeharibika — nakala yake ya ziada imerudishwa, hakuna kilichopotea 🛡️`);
+          const loaded = settingsOf10(r.save);
+          // 1.2: voices speak English, subtitles start OFF. Applied
+          // once; whatever Lupin picks in Settings after that sticks.
+          try {
+            if (!localStorage.getItem("bongo-subs12")) {
+              loaded.subtitles = "off";
+              localStorage.setItem("bongo-subs12", "1");
+            }
+          } catch { /* private mode */ }
+          setSettings(loaded);
+          if (r.recovered) setSlotMsg(`Nafasi ${n} ilikuwa imeharibika — nakala yake ya ziada imerudishwa, hakuna kilichopotea`);
         }
       } catch { /* menu still opens; slots screen will say what it finds */ }
       setSaveLoaded(true);
     })();
-    ART.forEach((a) => { const i = new Image(); i.src = a.src; });
   }, []); // eslint-disable-line
 
   useEffect(() => {
@@ -744,8 +805,40 @@ export function App() {
     setScreen("game");
   }, []);
 
+  // 1.2: the real 3D models load once, locally, on the loading screen
+  // before the menu even opens — tips cover the wait, the bar counts
+  // real files, and a missing model just leaves that one thing
+  // hand-built instead of breaking the game.
+  const [modelsReady, setModelsReady] = useState(false);
+  const [loadCount, setLoadCount] = useState({ models: 0, modelTotal: 0, art: 0, fonts: false });
   useEffect(() => {
-    if (screen !== "game" || !containerRef.current || !minimapRef.current) return;
+    void loadModels((done, total) => setLoadCount((v) => ({ ...v, models: done, modelTotal: total })))
+      .then(() => setModelsReady(true));
+    // The paintings decode for real (not just requested), and the font
+    // settles, all on the loading screen's honest count. A painting
+    // that fails still counts as attempted — the menu must not hang on it.
+    let artDone = 0;
+    ART.forEach((x) => {
+      const i = new Image();
+      const fin = () => { artDone++; setLoadCount((v) => ({ ...v, art: Math.min(ART.length, artDone) })); };
+      i.onload = () => { void i.decode().then(fin).catch(fin); };
+      i.onerror = fin;
+      i.src = x.src;
+    });
+    void (document.fonts?.ready ?? Promise.resolve())
+      .then(() => setLoadCount((v) => ({ ...v, fonts: true })));
+  }, []);
+  // Everything the first minute needs, counted one by one: every model,
+  // three paintings, the font, and the save check. The menu waits for all.
+  const loadTotal = (loadCount.modelTotal || 131) + ART.length + 2;
+  const loadDone = loadCount.models + loadCount.art + (loadCount.fonts ? 1 : 0) + (saveLoaded ? 1 : 0);
+  const loadReady = modelsReady && loadCount.art >= ART.length && loadCount.fonts && saveLoaded;
+  const loadDetail = !modelsReady
+    ? `Modeli halisi za 3D · ${loadCount.models}/${loadCount.modelTotal || 131}`
+    : loadCount.art < ART.length ? "Picha za mwanzo"
+    : !loadCount.fonts ? "Herufi" : "Hifadhi yako";
+  useEffect(() => {
+    if (screen !== "game" || !modelsReady || !containerRef.current || !minimapRef.current) return;
     const game = createGame(
       containerRef.current, minimapRef.current, inputRef.current,
       startRef.current, settingsRef.current,
@@ -760,7 +853,7 @@ export function App() {
     );
     gameRef.current = game;
     game.audioStart();
-    showToast("Karibu nyumbani — BONGO CITY 1.1 Uhalisia. Kariakoo hadi Mwanza, kila mlango unafunguka.");
+    showToast("Karibu nyumbani — BONGO CITY 1.2 Watu Halisi. Watu, magari na nyumba ni modeli halisi za 3D sasa — Kariakoo hadi Mwanza, kila mlango unafunguka.");
     const auto = setInterval(() => { void persist(true); }, 25000);
     const onVis = () => { if (document.hidden) void persist(true); };
     document.addEventListener("visibilitychange", onVis);
@@ -770,13 +863,14 @@ export function App() {
       game.dispose();
       gameRef.current = null;
     };
-  }, [screen, gameKey, persist, showToast]);
+  }, [screen, gameKey, persist, showToast, modelsReady]);
 
   useEffect(() => { gameRef.current?.setPaused(paused); }, [paused]);
   const passedKey = hud?.s4.passed ? `${hud.s4.passed.title}-${hud.s4.done.length}-${hud.s4.jobs}` : "";
   useEffect(() => { if (passedKey) void persist(true); }, [passedKey]); // eslint-disable-line
 
   const changeSettings = (s: Settings) => {
+    try { localStorage.setItem("bongo-subs12", "1"); } catch { /* */ }
     setSettings(s);
     settingsRef.current = s;
     gameRef.current?.applySettings(s);
@@ -810,7 +904,7 @@ export function App() {
       pickSlot(n); setSave(r.save); setSettings(settingsOf10(r.save));
       settingsRef.current = settingsOf10(r.save);
       startGame(startOf10(r.save));
-      if (r.recovered) setTimeout(() => showToast("🛡️ Nakala ya ziada imerudishwa — mchezo wako uko salama"), 600);
+      if (r.recovered) setTimeout(() => showToast("Nakala ya ziada imerudishwa — mchezo wako uko salama"), 600);
     } catch { setSlotMsg("Haikupakika — jaribu tena"); }
     finally { setSlotBusy(false); }
   };
@@ -828,7 +922,7 @@ export function App() {
     try {
       await api.clearSave({ slot: n });
       if (n === slotRef.current && screen !== "game") setSave(null);
-      setSlotMsg(`Nafasi ${n} imefutwa — mchezo wake uko kwenye nakala ya ziada, unaweza kuurudisha 🛡️`);
+      setSlotMsg(`Nafasi ${n} imefutwa — mchezo wake uko kwenye nakala ya ziada, unaweza kuurudisha`);
     } catch { setSlotMsg("Haikufutika — jaribu tena"); }
     await refreshSlots(); setSlotBusy(false);
   };
@@ -873,7 +967,7 @@ export function App() {
         setSlotMsg("Faili hiyo si hifadhi ya Bongo City — inahitaji nafasi ya Baraka mjini");
         return;
       }
-      // the save schema is the judge, and manual:true backs the old game up first
+      // the server's schema is the judge, and manual:true backs the old game up first
       await api.writeSave({ save: raw, slot: n, manual: true });
       setSlotMsg(`Imeingizwa kwenye nafasi ${n} ✓ Mchezo uliokuwepo hapo uko kwenye nakala ya ziada.`);
       if (n === slotRef.current && screen !== "game") {
@@ -921,6 +1015,7 @@ export function App() {
       setExitConfirm(true);
       return;
     }
+    if (charWheel) { setCharWheel(false); return; }
     if (mapOpen) { setMapOpen(false); setPaused(false); return; }
     if (hud?.s4.cutscene || hud?.s4.failed) return;
     if (hud?.s4.passed) { gameRef.current?.dismissPassed(); return; }
@@ -953,7 +1048,7 @@ export function App() {
       if (unseen.length) {
         unseen.forEach((t) => trophyPending.current.add(t.id));
         gameRef.current?.markSeen10(unseen.map((t) => t.id));
-        setTimeout(() => showToast(`🏆 Tuzo ${earned.length}/${TROPHIES10.length} zimetambuliwa kutoka kwenye hifadhi yako — Pause → Tuzo`), 1400);
+        setTimeout(() => showToast(`Tuzo ${earned.length}/${TROPHIES10.length} zimetambuliwa kutoka kwenye hifadhi yako — Pause → Tuzo`), 1400);
         setTimeout(() => void persist(true), 2000);
       }
       return;
@@ -978,7 +1073,10 @@ export function App() {
   return (
     <div className="fixed inset-0 overflow-hidden bg-[#06090d] text-white"
       style={{ height: "100dvh", ["--bc-sub" as string]: settings.subtitleSize === "l" ? "20px" : settings.subtitleSize === "s" ? "13.5px" : "17px" }}>
-      {screen === "loading" && <Loading onDone={() => setScreen("menu")} />}
+      {screen === "loading" && (
+        <Loading progress={loadReady ? 100 : Math.min(99, (loadDone / loadTotal) * 100)}
+          detail={loadDetail} ready={loadReady} onDone={() => setScreen("menu")} />
+      )}
 
       {screen === "menu" && (
         <div className="absolute inset-0 overflow-hidden">
@@ -990,24 +1088,23 @@ export function App() {
                 {menuView === "main" && (
                   <nav className="w-[min(470px,86vw)] space-y-1" aria-label="Main menu" style={{ animation: "bc-fadein .6s .1s ease both" }}>
                     {save && (
-                      <MenuItem accent label="Continue" onClick={continueGame}
-                        sub={`Nafasi ${slot} · hadithi ${save.s4?.done?.length ?? 0}/55 · TZS ${save.cash.toLocaleString("en-US")}${save.s9?.married ? " · 💒 Neema" : save.s4?.girlfriend ? " · ❤️" : ""}`} />
+                      <MenuItem accent icon="play" label="Continue" onClick={continueGame}
+                        sub={`Nafasi ${slot} · hadithi ${save.s4?.done?.length ?? 0}/63 · TZS ${save.cash.toLocaleString("en-US")}${save.s9?.married ? " · Baraka na Neema" : save.s4?.girlfriend ? " · ana mpenzi" : ""}`} />
                     )}
-                    <MenuItem label="Save Slots · Hifadhi" sub="Three games, backups, export a file" onClick={openSlots} />
-                    <MenuItem label="New Game" sub="Baraka arrives with one bag — and a tutorial"
+                    <MenuItem icon="save" label="Save Slots · Hifadhi" sub="Three games, backups, export a file" onClick={openSlots} />
+                    <MenuItem icon="sparkle" label="New Game" sub="Baraka arrives with one bag — and a tutorial"
                       onClick={() => (save ? setMenuView("confirm") : void newGame())} />
-                    <MenuItem label="Settings" sub={`${settings.quality} graphics · ${settings.difficulty} · sound ${settings.sound ? "on" : "off"}`}
+                    <MenuItem icon="settings" label="Settings" sub={`${settings.quality} graphics · ${settings.difficulty} · sound ${settings.sound ? "on" : "off"} · subtitles ${settings.subtitles}`}
                       onClick={() => setView10("settings")} />
-                    <MenuItem label="How to Play" sub="Searchable help, your keys, ten stages" onClick={() => setView10("help")} />
-                    <MenuItem label="Credits · Sifa" sub="Lupin, Musye, and everyone on the road" onClick={() => setView10("credits")} />
-                    {!saveLoaded && <p className="pl-4 pt-1 text-[11px] font-bold text-white/50">Checking for a saved game…</p>}
+                    <MenuItem icon="help" label="How to Play" sub="Searchable help, your keys, ten stages" onClick={() => setView10("help")} />
+                    <MenuItem icon="users" label="Credits · Sifa" sub="Lupin, Musye, and everyone on the road" onClick={() => setView10("credits")} />
                   </nav>
                 )}
                 {menuView === "confirm" && (
-                  <div className="w-[min(360px,88vw)] rounded-lg border border-white/15 bg-black/60 p-4 backdrop-blur-md" style={{ animation: "bc-fadein .3s ease both" }}>
+                  <div className="bc-glass w-[min(380px,88vw)] rounded-2xl p-5" style={{ animation: "bc-pop .3s var(--bc-spring) both" }}>
                     <h2 className="text-lg font-black uppercase italic">Start over?</h2>
                     <p className="mt-1.5 text-[13px] leading-snug text-white/75">
-                      A new game in slot {slot} sets aside story progress ({save?.s4?.done?.length ?? 0}/55 missions), your turf and your Wana, relationships,
+                      A new game in slot {slot} sets aside story progress ({save?.s4?.done?.length ?? 0}/63 missions), your turf and your Wana, relationships,
                       guns, race records and TZS {save?.cash.toLocaleString("en-US")}. The old game moves into this slot's backup first, so you can bring
                       him back from Save Slots — or start the new Baraka in an empty slot instead and keep both.
                     </p>
@@ -1026,7 +1123,7 @@ export function App() {
               </div>
               <div className="hidden shrink-0 pb-1 text-right md:block">
                 <div className="text-[10px] font-extrabold uppercase tracking-[0.28em] text-white/55">Kariakoo to Mwanza · kila mlango unafunguka</div>
-                <div className="mt-1 text-[10px] font-extrabold uppercase tracking-[0.28em] text-[#fcd116]/90">BONGO CITY 1.1 · uhalisia na kasi</div>
+                <div className="mt-1 text-[10px] font-extrabold uppercase tracking-[0.28em] text-[#fcd116]/90">BONGO CITY 1.2 · watu halisi, kasi ile ile</div>
               </div>
             </div>
           </div>
@@ -1043,10 +1140,11 @@ export function App() {
             <button type="button" aria-label="Fungua ramani — open the full map"
               onClick={() => { signal("map"); setMapOpen(true); setPaused(true); }}
               className="bc-btn pointer-events-auto relative block h-[118px] w-[118px] rounded-full sm:h-[138px] sm:w-[138px]">
-              <canvas ref={minimapRef} width={276} height={276} className="h-full w-full" aria-hidden />
-              <div className="absolute inset-0 rounded-full border-2 border-white/45 shadow-[0_6px_22px_rgba(0,0,0,.55),inset_0_0_24px_rgba(0,0,0,.35)]" />
+              <canvas ref={minimapRef} width={276} height={276} className="h-full w-full rounded-full" aria-hidden />
+              <div className="absolute inset-0 rounded-full border-[2.5px] border-white/50 shadow-[0_10px_30px_rgba(0,0,0,.6),inset_0_0_28px_rgba(0,0,0,.4)]" />
+              <div className="absolute inset-[3px] rounded-full border border-black/35" />
             </button>
-            <div className="mt-1.5 w-[118px] space-y-1 sm:w-[138px]">
+            <div className="bc-glass-soft mt-2 w-[122px] space-y-1.5 rounded-2xl px-2.5 py-2 sm:w-[142px]">
               <div className="flex h-[7px] gap-[2px]" aria-label={`Health ${hud?.health ?? 100}`}>
                 {Array.from({ length: 10 }, (_, i) => (
                   <span key={i} className="flex-1 rounded-[1px] shadow-[0_1px_3px_rgba(0,0,0,.6)]"
@@ -1056,15 +1154,15 @@ export function App() {
               <div className="h-[5px] overflow-hidden rounded-[2px] bg-black/55">
                 <div className="h-full bg-[#fcd116] transition-[width] duration-200" style={{ width: `${hud?.stamina ?? 100}%` }} />
               </div>
-              <div className="flex items-center gap-1" aria-label={`Hunger ${hud?.hunger ?? 82} percent full`}>
-                <span className="text-[9px] leading-none">🍽</span>
+              <div className="flex items-center gap-1.5" aria-label={`Hunger ${hud?.hunger ?? 82} percent full`}>
+                <span className="text-[#ff9a3c]"><Ico n="food" size={12} sw={2.4} /></span>
                 <div className="h-[5px] flex-1 overflow-hidden rounded-[2px] bg-black/55">
                   <div className={`h-full transition-[width] duration-300 ${(hud?.hunger ?? 82) < 22 ? "bg-[#ff5040]" : "bg-[#ff9a3c]"}`} style={{ width: `${hud?.hunger ?? 82}%` }} />
                 </div>
               </div>
-              {hud && ([["😴", hud.s9.energy, "#8ab4ff", "Energy"], ["🚿", hud.s9.hygiene, "#2ee6c8", "Hygiene"]] as const).map(([icon, v, color, name]) => (
-                <div key={name} className="flex items-center gap-1" aria-label={`${name} ${Math.round(v)} percent`}>
-                  <span className="text-[9px] leading-none">{icon}</span>
+              {hud && ([["moon", hud.s9.energy, "#8ab4ff", "Energy"], ["shower", hud.s9.hygiene, "#2ee6c8", "Hygiene"]] as const).map(([icon, v, color, name]) => (
+                <div key={name} className="flex items-center gap-1.5" aria-label={`${name} ${Math.round(v)} percent`}>
+                  <span style={{ color }}><Ico n={icon} size={12} sw={2.4} /></span>
                   <div className="h-[5px] flex-1 overflow-hidden rounded-[2px] bg-black/55">
                     <div className="h-full transition-[width] duration-300"
                       style={{ width: `${v}%`, background: v < 20 ? "#ff5040" : color }} />
@@ -1072,8 +1170,8 @@ export function App() {
                 </div>
               ))}
               {(hud?.s4.armor ?? 0) > 0 && (
-                <div className="flex items-center gap-1" aria-label={`Armour ${Math.round(hud?.s4.armor ?? 0)}`}>
-                  <span className="text-[9px] leading-none">🦺</span>
+                <div className="flex items-center gap-1.5" aria-label={`Armour ${Math.round(hud?.s4.armor ?? 0)}`}>
+                  <span className="text-[#8ab4ff]"><Ico n="vest" size={12} sw={2.4} /></span>
                   <div className="h-[5px] flex-1 overflow-hidden rounded-[2px] bg-black/55">
                     <div className="h-full bg-[#8ab4ff] transition-[width] duration-200" style={{ width: `${hud?.s4.armor ?? 0}%` }} />
                   </div>
@@ -1087,7 +1185,7 @@ export function App() {
             </div>
           </div>
 
-          <div className={`pointer-events-none absolute right-3 top-3 text-right transition-opacity sm:right-5 sm:top-4 ${hud?.s4.cutscene ? "opacity-0" : ""}`}>
+          <div className={`bc-glass-soft pointer-events-none absolute right-3 top-3 rounded-2xl px-3.5 py-2.5 text-right transition-opacity sm:right-5 sm:top-4 ${hud?.s4.cutscene ? "opacity-0" : ""}`}>
             <div className="flex items-center justify-end gap-2.5">
               <span className="text-[15px] font-black tabular-nums tracking-wider [text-shadow:0_2px_8px_rgba(0,0,0,.9)]">{hud?.time ?? "--:--"}</span>
               <span className="flex gap-[1px]" aria-label={`Wanted level ${hud?.wanted ?? 0} stars`}
@@ -1115,15 +1213,15 @@ export function App() {
             </div>
             {(hud?.witness ?? 0) > 0 && (
               <div className="mt-1.5 flex justify-end">
-                <span className="rounded-full border border-[#fcd116]/80 bg-black/70 px-3 py-1 text-[10px] font-black uppercase tracking-[0.14em] text-[#fcd116]"
+                <span className="bc-chip border border-[#fcd116]/80 bg-black/70 text-[10px] font-black uppercase tracking-[0.14em] text-[#fcd116]"
                   style={{ animation: "bc-pulse 0.7s ease-in-out infinite" }}>
-                  👁 Mshuhuda anapiga simu
+                  <Ico n="eye" size={14} sw={2.4} /> Mshuhuda anapiga simu
                 </span>
               </div>
             )}
             {hud?.weather && (
-              <div className="mt-1 text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#a8c8e0] [text-shadow:0_1px_6px_rgba(0,0,0,.9)]">
-                {hud.weather.includes("Storm") ? "⛈" : hud.weather.includes("Rain") ? "🌧" : hud.weather.includes("Cloudy") ? "☁" : hud.isNight ? "🌙" : "☀"} {hud.weather}
+              <div className="mt-1 flex items-center justify-end gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#a8c8e0]">
+                <WeatherIco weather={hud.weather} night={hud.isNight} /> {hud.weather}
               </div>
             )}
             {driving && (
@@ -1135,22 +1233,76 @@ export function App() {
 
           <div className={`absolute left-1/2 top-3 flex -translate-x-1/2 gap-2 transition-opacity sm:top-4 ${hud?.s4.cutscene ? "pointer-events-none opacity-0" : ""}`}>
             <button type="button" aria-label="Open city map" onClick={() => { signal("map"); setMapOpen(true); setPaused(true); }}
-              className="bc-btn flex h-10 w-10 items-center justify-center rounded-full border border-white/35 bg-black/30 text-[16px] text-white backdrop-blur-[3px]">🗺</button>
+              className="bc-btn bc-iconbtn"><Ico n="map" size={19} /></button>
             <button type="button" aria-label="Pause game" onClick={() => { setPaused(true); void persist(true); }}
-              className="bc-btn flex h-10 w-10 items-center justify-center rounded-full border border-white/35 bg-black/30 text-white backdrop-blur-[3px]">
-              <Icon d="M8 5h3v14H8zM13.5 5h3v14h-3z" size={17} />
-            </button>
+              className="bc-btn bc-iconbtn"><Ico n="pause" size={18} sw={2.8} /></button>
             <button type="button" aria-label={`Open Baraka's phone${hud?.s4.unread ? `, ${hud.s4.unread} new messages` : ""}`} onClick={() => { signal("phone"); setPhoneOpen((v) => !v); }}
-              className="bc-btn relative flex h-10 w-10 items-center justify-center rounded-full border border-[#fcd116]/60 bg-black/30 text-[16px] text-white backdrop-blur-[3px]">📱
+              className="bc-btn bc-iconbtn relative !border-[#fcd116]/60"><Ico n="phone" size={19} />
               {(hud?.s4.unread ?? 0) > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#ff2a14] px-1 text-[9px] font-black text-white" style={{ animation: "bc-pulse .8s infinite" }}>{hud?.s4.unread}</span>}
             </button>
             <button type="button" aria-label="Open your bag" onClick={() => { setPauseView("bag"); setPaused(true); }}
-              className="bc-btn flex h-10 w-10 items-center justify-center rounded-full border border-white/35 bg-black/30 text-[16px] text-white backdrop-blur-[3px]">🎒</button>
+              className="bc-btn bc-iconbtn"><Ico n="bag" size={19} /></button>
+            <button type="button" aria-label={`Badilisha mhusika — sasa wewe ni ${hud?.char12.name ?? "Baraka"}`}
+              onClick={() => setCharWheel(true)}
+              className="bc-btn bc-iconbtn relative" style={{ borderColor: CHARS12.find((c) => c.id === hud?.char12.id)?.color }}>
+              <Ico n="users" size={19} />
+              <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded-full px-1.5 text-[7.5px] font-black uppercase tracking-wider text-black"
+                style={{ background: CHARS12.find((c) => c.id === hud?.char12.id)?.color ?? "#fcd116" }}>
+                {hud?.char12.name ?? "Baraka"}
+              </span>
+            </button>
           </div>
+          {charWheel && (
+            <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/60 backdrop-blur-[3px]"
+              onPointerDown={() => setCharWheel(false)} role="dialog" aria-label="Badilisha mhusika — character switch">
+              <div className="relative h-[min(340px,86dvh)] w-[min(340px,86dvh)]" style={{ animation: "bc-wheel .3s cubic-bezier(.2,.9,.25,1.12) both" }}>
+                <div className="bc-glass absolute inset-0 rounded-full" />
+                <div className="absolute inset-[15%] rounded-full border border-white/10" aria-hidden />
+                <div className="absolute left-1/2 top-1/2 w-[48%] -translate-x-1/2 -translate-y-1/2 text-center">
+                  <div className="text-[9px] font-black uppercase tracking-[0.3em] text-white/55">Maisha manne</div>
+                  <div className="mt-0.5 text-[15px] font-black italic text-white">Chagua maisha</div>
+                  <div className="mt-1 text-[9.5px] font-bold leading-tight text-white/60">
+                    Kila mmoja ana nyumba, pesa, simu na siku yake. Ukimwacha, anaendelea kuishi.
+                  </div>
+                </div>
+                {CHARS12.map((c, i) => {
+                  const ang = (i / CHARS12.length) * Math.PI * 2 - Math.PI / 2;
+                  const unlocked = hud?.char12.unlocked.includes(c.id);
+                  const current = hud?.char12.id === c.id;
+                  return (
+                    <button key={c.id} type="button" disabled={!unlocked}
+                      aria-label={unlocked ? `Cheza kama ${c.full} — ${c.role}` : `${c.name} bado hajafunguliwa, endelea hadithi`}
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        if (!unlocked) return;
+                        const r = gameRef.current?.switchChar12(c.id);
+                        if (r?.ok) setCharWheel(false);
+                        else if (r) showToast(r.msg);
+                      }}
+                      className={`bc-btn absolute flex h-[104px] w-[104px] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border-2 px-1.5 text-center shadow-xl ${current ? "bg-white/16" : "bg-black/72"} ${unlocked ? "" : "opacity-45"}`}
+                      style={{ left: `${50 + Math.cos(ang) * 36}%`, top: `${50 + Math.sin(ang) * 36}%`, borderColor: c.color }}>
+                      {hud?.char12.portraits?.[c.id]
+                        ? <span className="relative block h-[54px] w-[54px] overflow-hidden rounded-full ring-2" style={{ background: `linear-gradient(160deg, ${c.color}55, #10161f 70%)`, ["--tw-ring-color" as string]: c.color }}>
+                            <img src={hud.char12.portraits[c.id]} alt={`Uso wa ${c.full}`} className={`h-full w-full object-cover ${unlocked ? "" : "grayscale"}`} />
+                            {!unlocked && <span className="absolute inset-0 flex items-center justify-center bg-black/45 text-white"><Ico n="lock" size={16} sw={2.6} /></span>}
+                          </span>
+                        : <span className="flex h-9 w-9 items-center justify-center rounded-full text-[16px] font-black text-black" style={{ background: c.color }}>
+                            {unlocked ? c.name.slice(0, 1) : <Ico n="lock" size={15} sw={2.6} />}
+                          </span>}
+                      <span className="mt-1 text-[11px] font-black uppercase tracking-wide text-white">{c.name}</span>
+                      <span className="text-[7.5px] font-extrabold leading-tight text-white/60">
+                        {current ? "Wewe sasa" : unlocked ? c.skill.split("—")[0] : `Kazi ${c.unlockAt} kufungua`}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           {(hud?.alert ?? 0) > 2 && (
             <div className="pointer-events-none absolute left-1/2 top-[11%] w-[min(300px,62vw)] -translate-x-1/2">
               <div className="mb-1 text-center text-[10px] font-black uppercase tracking-[0.22em] text-[#ffb3a8] [text-shadow:0_1px_8px_rgba(0,0,0,.95)]">
-                ⚠ {hud?.alertLabel}
+                <span className="flex items-center justify-center gap-1.5"><Ico n="warning" size={13} sw={2.4} /> {hud?.alertLabel}</span>
               </div>
               <div className="h-[7px] overflow-hidden rounded-full border border-white/35 bg-black/65">
                 <div className="h-full bg-gradient-to-r from-[#fcd116] to-[#ff2a14] transition-[width] duration-150"
@@ -1159,14 +1311,21 @@ export function App() {
             </div>
           )}
           {hud?.subtitle && !hud.panel && !hud.s4.cutscene && (
-            <div key={hud.subtitle} className="pointer-events-none absolute bottom-[15%] left-1/2 w-[min(620px,88vw)] -translate-x-1/2 text-center"
+            <div key={hud.subtitle} className="pointer-events-none absolute bottom-[15%] left-1/2 w-[min(640px,90vw)] -translate-x-1/2 text-center"
               style={{ animation: `bc-subfade ${Math.min(6, Math.max(2.6, 1.6 + hud.subtitle.length / 17))}s ease both` }}>
-              {hud.subtitleWho && (
-                <div className="text-[9px] font-black uppercase tracking-[0.26em] text-[#fcd116] [text-shadow:0_1px_6px_rgba(0,0,0,.95)]">{hud.subtitleWho}</div>
-              )}
-              <span className="inline-block rounded bg-black/68 px-3.5 py-1.5 font-bold leading-snug text-white shadow-xl"
-                style={{ fontSize: settings.subtitleSize === "l" ? 19 : settings.subtitleSize === "s" ? 12.5 : 15.5 }}>
-                {hud.subtitle}
+              <span className="bc-glass inline-block max-w-full rounded-2xl px-4 py-2 shadow-2xl">
+                {hud.subtitleWho && (
+                  <span className="mb-0.5 flex items-center justify-center gap-2 text-[9px] font-black uppercase tracking-[0.28em] text-[#fcd116]">
+                    <span className="flex items-end gap-[2px]" aria-hidden>
+                      {[0, 1, 2].map((i) => <span key={i} className="w-[2.5px] rounded bg-[#fcd116]" style={{ height: 5 + i * 3, animation: `bc-pulse ${0.45 + i * 0.14}s ease-in-out infinite` }} />)}
+                    </span>
+                    {hud.subtitleWho}
+                  </span>
+                )}
+                <span className="block font-bold leading-snug text-white"
+                  style={{ fontSize: settings.subtitleSize === "l" ? 19 : settings.subtitleSize === "s" ? 12.5 : 15.5 }}>
+                  {hud.subtitle}
+                </span>
               </span>
             </div>
           )}
@@ -1183,37 +1342,57 @@ export function App() {
           {toast && (
             <div key={toast.key} className="pointer-events-none absolute bottom-[8%] left-1/2 w-[min(560px,92vw)] -translate-x-1/2"
               style={{ animation: "bc-toast 3.4s ease both" }}>
-              <div className="mx-auto w-fit max-w-full rounded border-l-[3px] border-[#fcd116] bg-black/70 px-4 py-2 text-center text-[12.5px] font-extrabold leading-snug tracking-wide text-white shadow-xl backdrop-blur">
-                {toast.msg}
+              <div className="bc-glass mx-auto w-fit max-w-full overflow-hidden rounded-2xl text-center shadow-2xl">
+                <div className="bc-flagbar rounded-none"><span /><span /><span /><span /><span /></div>
+                <div className="px-4 py-2 text-[12.5px] font-extrabold leading-snug tracking-wide text-white">{toast.msg}</div>
               </div>
             </div>
           )}
 
-          {(hud?.prompt || driving) && !paused && (
-            <button type="button" onClick={() => gameRef.current?.interact()}
-              aria-label={driving ? "Get out of the vehicle" : hud?.prompt}
-              className="bc-btn absolute bottom-[26%] right-4 flex items-center gap-2.5 rounded-full border border-[#fcd116]/70 bg-black/60 py-2 pl-2.5 pr-4 backdrop-blur sm:right-6"
-              style={{ animation: "bc-pulse 1.6s ease-in-out infinite" }}>
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#fcd116] text-black">
-                <Icon d="M5 11l1.7-4.2A2 2 0 0 1 8.6 5.5h6.8a2 2 0 0 1 1.9 1.3L19 11m-14 0h14a2 2 0 0 1 2 2v4h-2.2m-13.6 0H3v-4a2 2 0 0 1 2-2zm2.2 6a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4zm9.6 0a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4zm-9.6 0h9.6" size={20} fill={false} />
-              </span>
-              <span className="text-left leading-tight">
-                <span className="block text-[12.5px] font-black uppercase tracking-wide">{mode7 === "plane" || mode7 === "heli" ? ((hud?.s7.altitude ?? 0) > 11 ? "🪂 Ruka · Jump" : "Shuka · Get out") : mode7 === "boat" ? "Shuka · Get out" : driving ? "Get out" : hud?.prompt}</span>
-                {!isTouch && <span className="block text-[9.5px] font-bold uppercase tracking-widest text-white/60">Press E</span>}
-              </span>
-            </button>
-          )}
+          {(hud?.prompt || driving) && !paused && (() => {
+            const raw = mode7 === "plane" || mode7 === "heli"
+              ? ((hud?.s7.altitude ?? 0) > 11 ? "Ruka" : "Shuka")
+              : driving ? "Shuka" : (hud?.prompt ?? "");
+            const { icon, name } = promptIcon(raw, driving && mode7 === "land");
+            return (
+              <div className="absolute bottom-[24%] right-4 z-10 flex flex-col items-center gap-1.5 sm:right-6">
+                <span className="bc-glass-soft max-w-[46vw] truncate rounded-full px-3 py-1 text-[10.5px] font-black uppercase tracking-wide text-white">
+                  {name}
+                </span>
+                <button type="button" onClick={() => gameRef.current?.interact()}
+                  aria-label={driving ? "Get out of the vehicle" : hud?.prompt}
+                  className="bc-btn bc-touch flex h-[68px] w-[68px] items-center justify-center rounded-full !border-2 !border-[#fcd116] text-[#fcd116]"
+                  style={{ animation: "bc-pulse 1.8s ease-in-out infinite" }}>
+                  <Ico n={icon} size={30} sw={2} />
+                </button>
+                {!isTouch && <span className="rounded-md bg-black/60 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-widest text-white/70">E</span>}
+              </div>
+            );
+          })()}
 
           {hud?.s4.action && !paused && !hud.s4.cutscene && !hud.s4.panel4 && (
-            <button type="button" onClick={() => gameRef.current?.action4()} aria-label={hud.s4.action}
-              className="bc-btn absolute bottom-[40%] right-4 z-10 flex max-w-[62vw] items-center gap-2.5 rounded-full border-2 border-[#fcd116] bg-black/72 py-2 pl-2 pr-4 shadow-[0_8px_30px_rgba(0,0,0,.6)] backdrop-blur sm:right-6"
-              style={{ animation: "bc-pulse 1.4s ease-in-out infinite" }}>
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#fcd116] text-[15px] font-black text-black">{hud.s4.actionIcon}</span>
-              <span className="min-w-0 text-left leading-tight">
-                <span className="block truncate text-[12.5px] font-black uppercase tracking-wide text-white">{hud.s4.action}</span>
-                {!isTouch && <span className="block text-[9px] font-bold uppercase tracking-widest text-[#fcd116]">Press T</span>}
+            <div className="absolute bottom-[42%] right-4 z-10 flex flex-col items-center gap-1.5 sm:right-6">
+              <span className="bc-glass-soft max-w-[46vw] truncate rounded-full px-3 py-1 text-[10.5px] font-black uppercase tracking-wide text-white">
+                {hud.s4.action.split(" — ")[0]?.split(" · ")[0]}
               </span>
-            </button>
+              <button type="button" onClick={() => gameRef.current?.action4()} aria-label={hud.s4.action}
+                className="bc-btn flex h-[62px] w-[62px] items-center justify-center rounded-full bg-[#fcd116] text-black shadow-[0_10px_30px_rgba(252,209,22,.45)]"
+                style={{ animation: "bc-pulse 1.6s ease-in-out infinite" }}>
+                <ActionGlyph icon={hud.s4.actionIcon} />
+              </button>
+              {!isTouch && <span className="rounded-md bg-black/60 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-widest text-white/70">T</span>}
+            </div>
+          )}
+
+          {hud?.char12.title && (
+            <div key={hud.char12.title} className="pointer-events-none absolute inset-x-0 bottom-[16%] z-20 flex flex-col items-center"
+              style={{ animation: "bc-missioncard .7s var(--bc-spring) both" }}>
+              <span className="text-[9px] font-black uppercase tracking-[0.5em] text-[#fcd116]">Maisha mengine</span>
+              <span className="font-display mt-1 text-center text-[26px] uppercase italic leading-none text-white drop-shadow-[0_3px_0_rgba(0,0,0,.9)] sm:text-[34px]">
+                {hud.char12.title.split(" — ")[0]}
+              </span>
+              <span className="mt-1 text-[11px] font-extrabold uppercase tracking-[0.24em] text-white/80">{hud.char12.title.split(" — ")[1]}</span>
+            </div>
           )}
 
           {isTouch && !paused && mode7 === "land" && !hud?.s7.fishing && !driving && !hud?.panel && !hud?.s4.panel4 && !hud?.s4.cutscene && !hud?.s4.passed && !hud?.s4.failed && !phoneOpen && (
@@ -1223,19 +1402,19 @@ export function App() {
                 <div className="absolute bottom-4 right-4 flex flex-col items-end gap-2 pb-safe">
                   <div className="flex gap-2">
                     <HoldBtn label="Crouch — toggle cover stance" sub="Chuchumaa" size={52} className={hud?.s4.crouch ? "!border-[#fcd116] !bg-[#fcd116]/30" : ""}
-                      onHold={(d) => { input.crouch = d; }}><span className="text-[17px] leading-none">🧎</span></HoldBtn>
+                      onHold={(d) => { input.crouch = d; }}><Ico n="crouch" size={21} /></HoldBtn>
                     <HoldBtn label="Reload" sub="Jaza" size={52} onHold={(d) => { if (d) gameRef.current?.reload(); }}>
-                      <span className="text-[17px] leading-none">↻</span></HoldBtn>
+                      <Ico n="reload" size={20} sw={2.3} /></HoldBtn>
                     <HoldBtn label="Jump" sub="Ruka" size={52} onHold={(d) => { if (d) input.jump = true; }}>
                       <Icon d="M12 19V6M6 11l6-6 6 6" size={19} fill={false} /></HoldBtn>
                   </div>
                   <div className="flex items-end gap-2.5">
                     <HoldBtn label="Sprint" sub={settings.toggleSprint ? "Run · gusa" : "Run"} size={58} onHold={(d) => { if (settings.toggleSprint) { if (d) input.sprint = !input.sprint; } else input.sprint = d; }}>
                       <Icon d="M5 5l7 7-7 7M12.5 5l7 7-7 7" size={20} fill={false} /></HoldBtn>
-                    <HoldBtn label={hud?.s4.weapon === "sniper" ? "Scope — tap to toggle" : "Aim — tap to toggle"} sub={hud?.s4.aiming ? "Lenga ✓" : "Lenga"} size={72} className={hud?.s4.aiming ? "!border-[#fcd116] !bg-[#fcd116]/30" : "!border-white/60"}
-                      onHold={(d) => { if (d) input.aim = !input.aim; }}><span className="text-[24px] leading-none">{hud?.s4.weapon === "sniper" ? "🔭" : "◎"}</span></HoldBtn>
-                    <HoldBtn label="Fire" sub="Piga risasi" size={86} className="!border-[#ff5040]/85 !bg-[#5c1008]/45"
-                      onHold={(d) => { input.fire = d; }}><span className="text-[30px] leading-none">🔫</span></HoldBtn>
+                    <HoldBtn label={hud?.s4.weapon === "sniper" ? "Scope — tap to toggle" : "Aim — tap to toggle"} sub={hud?.s4.aiming ? "Lenga · on" : "Lenga"} size={72} className={hud?.s4.aiming ? "!border-[#fcd116] !bg-[#fcd116]/30" : "!border-white/60"}
+                      onHold={(d) => { if (d) input.aim = !input.aim; }}><Ico n={hud?.s4.weapon === "sniper" ? "scope" : "crosshair"} size={27} sw={2.1} /></HoldBtn>
+                    <HoldBtn label="Fire" sub="Piga risasi" size={88} className="!border-[#ff5040]/85 !bg-[#5c1008]/50"
+                      onHold={(d) => { input.fire = d; }}><WeaponIco id={hud?.s4.weapon ?? "pistol"} size={38} /></HoldBtn>
                   </div>
                 </div>
               ) : (
@@ -1247,9 +1426,10 @@ export function App() {
                   onHold={(d) => { if (d) input.jump = true; }}>
                   <Icon d="M12 19V6M6 11l6-6 6 6" size={24} fill={false} />
                 </HoldBtn>
-                <HoldBtn label="Fight — punch, kick or swing your weapon" sub="Piga" size={78} className="!border-[#ff8a5e]/75"
+                <HoldBtn label="Fight — punch, kick or swing your weapon" sub="Piga" size={80} className="!border-[#ff8a5e]/75"
                   onHold={(d) => { if (d) input.fight = true; }}>
-                  <span className="text-[26px] leading-none">{hud?.s4.weapon === "panga" ? "🗡️" : hud?.s4.weapon === "rungu" ? "🏏" : "👊"}</span>
+                  {hud?.s4.weapon === "panga" || hud?.s4.weapon === "rungu"
+                    ? <WeaponIco id={hud.s4.weapon} size={34} /> : <Ico n="fist" size={30} />}
                 </HoldBtn>
               </div>
               )}
@@ -1301,6 +1481,19 @@ export function App() {
             </div>
           )}
 
+          {(hud?.s4.dmgT ?? 0) > 0.03 && !hud?.fate && (
+            <div className="pointer-events-none absolute left-1/2 top-1/2 z-10" aria-hidden
+              style={{ transform: `translate(-50%,-50%) rotate(${hud?.s4.dmgDir ?? 0}rad)`, opacity: Math.min(1, (hud?.s4.dmgT ?? 0) * 1.4) }}>
+              <svg width="190" height="190" viewBox="0 0 190 190">
+                <path d="M45 38 A78 78 0 0 1 145 38" fill="none" stroke="#ff2a14" strokeWidth="7" strokeLinecap="round"
+                  style={{ filter: "drop-shadow(0 0 10px rgba(255,42,20,.8))" }} />
+              </svg>
+            </div>
+          )}
+          {(hud?.health ?? 100) <= 28 && !hud?.fate && (
+            <div className="pointer-events-none absolute inset-0" aria-hidden
+              style={{ boxShadow: "inset 0 0 110px rgba(160,10,8,.75)", animation: settings.reduceFlash ? undefined : "bc-lowhp 1.15s ease-in-out infinite" }} />
+          )}
           {(hud?.wanted ?? 0) > 0 && !hud?.fate && (
             <div className="pointer-events-none absolute inset-0"
               style={settings.reduceFlash
@@ -1378,11 +1571,11 @@ export function App() {
             <div key={trophyToast.id} className="pointer-events-none absolute right-3 top-[18%] z-20 w-[min(320px,86vw)]"
               style={{ animation: "bc-fadein .35s cubic-bezier(.16,.8,.3,1) both" }} role="status">
               <div className="flex items-center gap-3 rounded-2xl border border-[#fcd116]/80 bg-[#171204]/94 p-3 shadow-[0_18px_50px_rgba(0,0,0,.65)] backdrop-blur">
-                <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full border-2 border-[#fcd116] bg-black/50 text-[24px]">
-                  {trophyToast.icon}
+                <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full border-2 border-[#fcd116] bg-black/50 text-[#fcd116]">
+                  <Ico n="trophy" size={26} />
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-[9px] font-black uppercase tracking-[0.24em] text-[#fcd116]">🏆 Tuzo imepatikana</span>
+                  <span className="block text-[9px] font-black uppercase tracking-[0.24em] text-[#fcd116]">Tuzo imepatikana · Trophy earned</span>
                   <span className="block text-[14px] font-black leading-tight text-white">{trophyToast.name}</span>
                   <span className="block text-[11px] font-semibold leading-snug text-white/70">{trophyToast.sub}</span>
                 </span>
@@ -1409,25 +1602,25 @@ export function App() {
                       <span className="text-[#ff8a7a]">Wasted {hud?.wasted ?? 0}×</span>
                       <span>Carjacks {hud?.carjacks ?? 0}</span>
                       <span className="text-[#8ff2cd]">Benki TZS {(hud?.bank ?? 0).toLocaleString("en-US")}</span>
-                      <span>🏠 {hud?.visited ?? 0}/{hud?.buildingsTotal ?? 0} buildings entered</span>
-                      <span>🍽 {hud?.mealsEaten ?? 0} meals · 🛒 {hud?.itemsBought ?? 0} bought</span>
-                      <span>👕 {OUTFIT_NAMES[hud?.outfit ?? "street"] ?? ""}</span>
-                      <span className="text-[#fcd116]">📖 Hadithi · {hud?.s4.done.length ?? 0}/55</span>
+                      <span>{hud?.visited ?? 0}/{hud?.buildingsTotal ?? 0} buildings entered</span>
+                      <span>{hud?.mealsEaten ?? 0} meals · {hud?.itemsBought ?? 0} bought</span>
+                      <span>{OUTFIT_NAMES[hud?.outfit ?? "street"] ?? ""}</span>
+                      <span className="text-[#fcd116]">Hadithi · {hud?.s4.done.length ?? 0}/63</span>
                       <span>⭐ {hud?.s4.repTitle}</span>
-                      <span className="text-[#ff9ec4]">❤️ {hud?.s4.dates ?? 0} dates{hud?.s4.girlfriend ? " · ana mpenzi" : ""}</span>
-                      <span>🏁 {Object.values(hud?.s4.races ?? {}).reduce((a, x) => a + x.wins, 0)} wins</span>
-                      <span>💰 {hud?.s4.robberies ?? 0} robberies · {hud?.s4.heists ?? 0} heists</span>
-                      <span>💼 {hud?.s4.jobs ?? 0} jobs</span>
-                      <span className="text-[#fcd116]">🚩 Mitaa {hud?.s5.owned ?? 1}/8 · Wana {hud?.s5.crew ?? 0}/3</span>
-                      <span className="text-[#ff8a3d]">🔑 Magari {hud?.s6.cars.length ?? 0} · ⛽ madumu {hud?.s6.jerry ?? 0}</span>
-                      <span className="text-[#2ee6c8]">⛵ {hud?.s7.craft.length ?? 0} boti na mbawa · 🎣 {hud?.s7.fishCaught ?? 0} samaki</span>
-                      <span className="text-[#8ab4ff]">🦪 {hud?.s7.pearls ?? 0}/{hud?.s7.pearlsTotal ?? 12} · ✈ {hud?.s7.rings ?? 0}/{hud?.s7.ringsTotal ?? 10} · 🪂 {hud?.s7.jumps ?? 0} jumps · ⛴ {hud?.s7.ferryTrips ?? 0} ferry</span>
-                      <span className="text-[#7be495]">🗺️ Mikoa {hud?.s8.discovered.length ?? 1}/9 · 🇹🇿 alama {hud?.s8.markers.length ?? 0}/36 · 📍 {hud?.s8.regionName ?? ""}</span>
-                      <span className="text-[#f5d76e]">🦁 Safari {hud?.s8.tours ?? 0} · 📸 aina {Object.keys(hud?.s8.photos ?? {}).length}/8 · 🚌 {hud?.s8.busTrips ?? 0} · ✈️ {hud?.s8.airTrips ?? 0} · ⛴️ {hud?.s8.lakeFerry ?? 0}</span>
-                      <span className="text-[#ffb86e]">🏠 Nyumba {hud?.s9.homes.length ?? 0}/10 · 🏪 biashara {hud?.s9.biz.length ?? 0}/8 · 🎖️ zamu {Object.values(hud?.s9.careers ?? {}).reduce((a, c) => a + c.shifts, 0)}</span>
-                      <span className="text-[#ff9ec4]">{hud?.s9.married ? "💒 Baraka & Neema Mrema" : hud?.s9.engaged ? "💍 Mmechumbiwa" : "💍 Pete inasubiri"} · 🐾 {hud?.s9.pets.map((q) => q.name).join(", ") || "bado"} · 💪 {hud?.s9.fitness ?? 0}</span>
-                      <span className="text-[#fcd116]">🏡 Thamani TZS {(hud?.s9.netWorth ?? 0).toLocaleString("en-US")} · BONGO CITY {hud?.s10.completion ?? 0}%</span>
-                      <span className="text-[#c9b8ff]">🏆 {hud ? trophiesEarned10(hud).length : 0}/{TROPHIES10.length} · 📸 {hud?.s10.photosTaken ?? 0} picha · 🌅 {hud?.s10.epilogue.length ?? 0}/12 · {VERSION10}</span>
+                      <span className="text-[#ff9ec4]">{hud?.s4.dates ?? 0} dates{hud?.s4.girlfriend ? " · ana mpenzi" : ""}</span>
+                      <span>{Object.values(hud?.s4.races ?? {}).reduce((a, x) => a + x.wins, 0)} wins</span>
+                      <span>{hud?.s4.robberies ?? 0} robberies · {hud?.s4.heists ?? 0} heists</span>
+                      <span>{hud?.s4.jobs ?? 0} jobs</span>
+                      <span className="text-[#fcd116]">Mitaa {hud?.s5.owned ?? 1}/8 · Wana {hud?.s5.crew ?? 0}/3</span>
+                      <span className="text-[#ff8a3d]">Magari {hud?.s6.cars.length ?? 0} · madumu {hud?.s6.jerry ?? 0}</span>
+                      <span className="text-[#2ee6c8]">{hud?.s7.craft.length ?? 0} boti na mbawa · {hud?.s7.fishCaught ?? 0} samaki</span>
+                      <span className="text-[#8ab4ff]">{hud?.s7.pearls ?? 0}/{hud?.s7.pearlsTotal ?? 12} · {hud?.s7.rings ?? 0}/{hud?.s7.ringsTotal ?? 10} · {hud?.s7.jumps ?? 0} jumps · {hud?.s7.ferryTrips ?? 0} ferry</span>
+                      <span className="text-[#7be495]">Mikoa {hud?.s8.discovered.length ?? 1}/9 · alama {hud?.s8.markers.length ?? 0}/36 · {hud?.s8.regionName ?? ""}</span>
+                      <span className="text-[#f5d76e]">Safari {hud?.s8.tours ?? 0} · aina {Object.keys(hud?.s8.photos ?? {}).length}/8 · {hud?.s8.busTrips ?? 0} · {hud?.s8.airTrips ?? 0} · {hud?.s8.lakeFerry ?? 0}</span>
+                      <span className="text-[#ffb86e]">Nyumba {hud?.s9.homes.length ?? 0}/10 · biashara {hud?.s9.biz.length ?? 0}/8 · zamu {Object.values(hud?.s9.careers ?? {}).reduce((a, c) => a + c.shifts, 0)}</span>
+                      <span className="text-[#ff9ec4]">{hud?.s9.married ? "Baraka & Neema Mrema" : hud?.s9.engaged ? "Mmechumbiwa" : "Pete inasubiri"} · {hud?.s9.pets.map((q) => q.name).join(", ") || "bado"} · {hud?.s9.fitness ?? 0}</span>
+                      <span className="text-[#fcd116]">Thamani TZS {(hud?.s9.netWorth ?? 0).toLocaleString("en-US")} · BONGO CITY {hud?.s10.completion ?? 0}%</span>
+                      <span className="text-[#c9b8ff]">{hud ? trophiesEarned10(hud).length : 0}/{TROPHIES10.length} · {hud?.s10.photosTaken ?? 0} picha · {hud?.s10.epilogue.length ?? 0}/12 · {VERSION10}</span>
                     </div>
                     <nav className="w-[min(470px,88vw)] space-y-0.5" aria-label="Pause menu">
                       <MenuItem accent label="Resume" onClick={() => setPaused(false)} />
@@ -1474,78 +1667,78 @@ export function App() {
                     </h2>
                     <div className="grid max-h-[56dvh] w-[min(520px,90vw)] grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3">
                       {([
-                        ["storm", "⛈ Summon storm", "Dhoruba, lightning, slick roads"],
-                        ["rain", "🌧 Make it rain", "Mvua and umbrellas"],
-                        ["sun", "☀ Clear skies", "Jua kali again"],
-                        ["wanted", "★ Raise wanted", "Polisi wanakujia"],
-                        ["clean", "✓ Wipe record", "Stars gone, police leave"],
-                        ["night", "🌙 Night city", "21:36, signs glowing"],
-                        ["morning", "🌅 Morning rush", "07:36, daladala everywhere"],
+                        ["storm", "Summon storm", "Dhoruba, lightning, slick roads"],
+                        ["rain", "Make it rain", "Mvua and umbrellas"],
+                        ["sun", "Clear skies", "Jua kali again"],
+                        ["wanted", "Raise wanted", "Polisi wanakujia"],
+                        ["clean", "Wipe record", "Stars gone, police leave"],
+                        ["night", "Night city", "21:36, signs glowing"],
+                        ["morning", "Morning rush", "07:36, daladala everywhere"],
                         ["kariakoo", "→ Kariakoo", "Fast travel to the market"],
                         ["boulevard", "→ Boulevard", "Fast travel to the coast"],
-                        ["cash", "💵 + TZS 500,000", "Ujanja wa kweli"],
-                        ["fed", "🍛 Full & healthy", "Pilau imefanya kazi"],
-                        ["home", "🏠 Friendly house", "Chai na mandazi"],
-                        ["bank", "🏦 Benki ya Bongo", "Tellers and ATMs"],
-                        ["fashion", "👕 Kariakoo Fashion", "Kitenge, kanzu, suits"],
-                        ["tower", "🏢 Big tower", "Lifts, stairs, rooftop"],
-                        ["hotel", "🛎 Hotel", "Guests and room service"],
-                        ["supermarket", "🛒 Supermarket", "Aisles and tills"],
-                        ["story", "📖 Next mission", "Follow the gold letter"],
-                        ["objective", "🧭 Go to objective", "Ujanja wa ramani"],
-                        ["arsenal", "🔫 Full arsenal", "Salu's whole back room"],
+                        ["cash", "+ TZS 500,000", "Ujanja wa kweli"],
+                        ["fed", "Full & healthy", "Pilau imefanya kazi"],
+                        ["home", "Friendly house", "Chai na mandazi"],
+                        ["bank", "Benki ya Bongo", "Tellers and ATMs"],
+                        ["fashion", "Kariakoo Fashion", "Kitenge, kanzu, suits"],
+                        ["tower", "Big tower", "Lifts, stairs, rooftop"],
+                        ["hotel", "Hotel", "Guests and room service"],
+                        ["supermarket", "Supermarket", "Aisles and tills"],
+                        ["story", "Next mission", "Follow the gold letter"],
+                        ["objective", "Go to objective", "Ujanja wa ramani"],
+                        ["arsenal", "Full arsenal", "Salu's whole back room"],
                         ["guns", "→ Salu's yard", "Guns, ammo, armour"],
-                        ["neema", "❤️ Neema's stall", "Kitenge and trouble"],
-                        ["race", "🏁 Race start", "Zawadi is waiting"],
-                        ["love", "💘 Mapenzi +25", "The market adores you"],
+                        ["neema", "Neema's stall", "Kitenge and trouble"],
+                        ["race", "Race start", "Zawadi is waiting"],
+                        ["love", "Mapenzi +25", "The market adores you"],
                         ["rep", "⭐ Heshima +30", "Shujaa wa Kariakoo"],
-                        ["ch2", "📖 Chapter 2", "Mji ni Wetu? — turf and heists"],
-                        ["turf", "🚩 Enemy corner", "Start a gang war"],
+                        ["ch2", "Chapter 2", "Mji ni Wetu? — turf and heists"],
+                        ["turf", "Enemy corner", "Start a gang war"],
                         ["hq", "→ Makao", "Crew, income, the map"],
-                        ["crew", "🚩 Full Wana", "Three crew, rifles ready"],
-                        ["komba", "🌙 Mzee Komba", "Night market, sniper, grenades"],
-                        ["board", "🧵 Heist board", "Salu's string, cuts and targets"],
-                        ["heli", "★★★★★ SWAT + heli", "The full escalation, good luck"],
-                        ["ch3", "📖 Chapter 3", "Magari na Nyumbani — cars and home"],
-                        ["garage", "🔧 Zawadi Customs", "Paint, neon, engine, insurance"],
-                        ["petrol", "⛽ Petroli", "Fuel and jerry cans"],
-                        ["mycars", "🔑 Magari yangu", "Your collection and Deo delivery"],
-                        ["dry", "⛽ Tanki tupu", "Empty the tank — test jerry cans"],
-                        ["ch4", "📖 Chapter 4", "Bahari na Anga — sea and sky"],
-                        ["marina", "⛵ Marina", "Juma, boats and boat races"],
-                        ["bongoyo", "🏝️ Bongoyo", "Beach houses and volleyball"],
-                        ["mbudya", "🏝️ Mbudya", "Reef, helipad, quiet sand"],
-                        ["airstrip", "✈ Airstrip", "Zuhura, Pwani Cub, Kipepeo"],
-                        ["boat", "🚤 Speedboat", "Simba wa Bahari, full tank"],
-                        ["plane", "🛩️ Pwani Cub", "On the runway, ready"],
-                        ["kipepeo", "🚁 Kipepeo", "Helicopter on the pad"],
-                        ["sky", "☁️ Already flying", "85m over the coast, parachutes ready"],
-                        ["dive", "🤿 The reef", "Underwater at the coral"],
-                        ["sea", "🌊 Sea & Sky", "Your boats, wings and records"],
-                        ["feri", "⛴ Ferry tickets", "MV Bongoyo timetable"],
-                        ["samaki", "🎣 Fish market", "Your crate and today's prices"],
-                        ["ch5", "📖 Chapter 5", "Barabara Kuu — the highway home"],
-                        ["region:kibaha", "🍍 Kibaha", "Pineapples and the weighbridge"],
-                        ["region:msolwa", "🌽 Msolwa", "The village, farms and goats"],
-                        ["region:morogoro", "⛰️ Morogoro", "Uluguru, Soko Kuu, railway"],
-                        ["safari", "🦁 Mikumi safari", "Gate, tours and the album"],
-                        ["region:dodoma", "🏛️ Dodoma", "Bunge, vineyards, red earth"],
-                        ["region:arusha", "🦒 Arusha", "Clock Tower under Meru"],
-                        ["region:mwanza", "🌅 Mwanza", "Bismarck Rock and Mama's house"],
-                        ["region:ukerewe", "🏝️ Ukerewe", "The island in Lake Victoria"],
-                        ["country", "🗺️ The country", "Nine regions at a glance"],
-                        ["ch6", "📖 Chapter 6", "Urithi — the story finale"],
-                        ["life9", "🏡 Maisha yangu", "Houses, businesses, family, legacy"],
-                        ["tajiri", "💎 + TZS 10,000,000", "Tajiri wa Kariakoo"],
-                        ["nyumba9", "🏠 Kariakoo Flat", "A house for sale, door and all"],
-                        ["gym9", "🏋️ Chuma Gym", "Bench, sprint, boxing"],
-                        ["saluni9", "💈 Saluni ya Bongo", "Fades, dreads, tattoos"],
-                        ["makazi9", "🐾 Makazi ya wanyama", "Simba is waiting"],
-                        ["pete9", "💍 Vito", "Tanzanite rings and the wedding"],
-                        ["kazi9", "🎖️ Kazi za heshima", "Five careers, five ranks"],
+                        ["crew", "Full Wana", "Three crew, rifles ready"],
+                        ["komba", "Mzee Komba", "Night market, sniper, grenades"],
+                        ["board", "Heist board", "Salu's string, cuts and targets"],
+                        ["heli", "SWAT + heli", "The full escalation, good luck"],
+                        ["ch3", "Chapter 3", "Magari na Nyumbani — cars and home"],
+                        ["garage", "Zawadi Customs", "Paint, neon, engine, insurance"],
+                        ["petrol", "Petroli", "Fuel and jerry cans"],
+                        ["mycars", "Magari yangu", "Your collection and Deo delivery"],
+                        ["dry", "Tanki tupu", "Empty the tank — test jerry cans"],
+                        ["ch4", "Chapter 4", "Bahari na Anga — sea and sky"],
+                        ["marina", "Marina", "Juma, boats and boat races"],
+                        ["bongoyo", "Bongoyo", "Beach houses and volleyball"],
+                        ["mbudya", "Mbudya", "Reef, helipad, quiet sand"],
+                        ["airstrip", "Airstrip", "Zuhura, Pwani Cub, Kipepeo"],
+                        ["boat", "Speedboat", "Simba wa Bahari, full tank"],
+                        ["plane", "Pwani Cub", "On the runway, ready"],
+                        ["kipepeo", "Kipepeo", "Helicopter on the pad"],
+                        ["sky", "Already flying", "85m over the coast, parachutes ready"],
+                        ["dive", "The reef", "Underwater at the coral"],
+                        ["sea", "Sea & Sky", "Your boats, wings and records"],
+                        ["feri", "Ferry tickets", "MV Bongoyo timetable"],
+                        ["samaki", "Fish market", "Your crate and today's prices"],
+                        ["ch5", "Chapter 5", "Barabara Kuu — the highway home"],
+                        ["region:kibaha", "Kibaha", "Pineapples and the weighbridge"],
+                        ["region:msolwa", "Msolwa", "The village, farms and goats"],
+                        ["region:morogoro", "Morogoro", "Uluguru, Soko Kuu, railway"],
+                        ["safari", "Mikumi safari", "Gate, tours and the album"],
+                        ["region:dodoma", "Dodoma", "Bunge, vineyards, red earth"],
+                        ["region:arusha", "Arusha", "Clock Tower under Meru"],
+                        ["region:mwanza", "Mwanza", "Bismarck Rock and Mama's house"],
+                        ["region:ukerewe", "Ukerewe", "The island in Lake Victoria"],
+                        ["country", "The country", "Nine regions at a glance"],
+                        ["ch6", "Chapter 6", "Urithi — the story finale"],
+                        ["life9", "Maisha yangu", "Houses, businesses, family, legacy"],
+                        ["tajiri", "+ TZS 10,000,000", "Tajiri wa Kariakoo"],
+                        ["nyumba9", "Kariakoo Flat", "A house for sale, door and all"],
+                        ["gym9", "Chuma Gym", "Bench, sprint, boxing"],
+                        ["saluni9", "Saluni ya Bongo", "Fades, dreads, tattoos"],
+                        ["makazi9", "Makazi ya wanyama", "Simba is waiting"],
+                        ["pete9", "Vito", "Tanzanite rings and the wedding"],
+                        ["kazi9", "Kazi za heshima", "Five careers, five ranks"],
                         ["siku9", "⏩ +Siku moja", "Businesses earn a day"],
-                        ["machweo10", "🌅 Machweo", "Golden hour, clear skies — photo weather"],
-                        ["uhuru10", "🌄 Uhuru (ujianja)", "Finishes the story and opens Siku za Uhuru"],
+                        ["machweo10", "Machweo", "Golden hour, clear skies — photo weather"],
+                        ["uhuru10", "Uhuru (ujianja)", "Finishes the story and opens Siku za Uhuru"],
                       ] as const).map(([kind, label, sub]) => (
                         <button key={kind} type="button"
                           onClick={() => { gameRef.current?.cheat(kind); setPaused(false); }}
@@ -1557,7 +1750,7 @@ export function App() {
                     </div>
                     <button type="button" onClick={() => setPauseView("main")}
                       className="bc-btn mt-3 rounded border border-white/30 bg-black/45 px-5 py-2 text-[12px] font-extrabold uppercase tracking-[0.2em] text-white backdrop-blur">
-                      ← Back
+                      <span className="flex items-center gap-1.5"><Ico n="chevL" size={14} sw={2.6} /> Back</span>
                     </button>
                   </div>
                 )}

@@ -39,8 +39,10 @@
     </application>
 
     <!-- Permissions. INTERNET is Capacitor's default for its local
-         https://localhost WebView server; the game itself makes zero
-         network calls (saves, fonts and art all live on the device).
+         https://localhost WebView server, and since 1.2 it also serves
+         the in-game phone's real browser (Mtandao) — the only part of
+         the game that touches the internet, only when the player opens
+         it. Saves, models, fonts and art all live on the device.
          No location, contacts, camera or storage permissions — photos
          and save exports leave through the share sheet. -->
 

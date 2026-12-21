@@ -8,14 +8,18 @@ import { defineConfig } from "vite";
 export default defineConfig({
   base: "./",
   plugins: [react(), tailwindcss()],
+  // The 131 real 3D models ship as local files the GLTF loader reads
+  // from inside the app — never inlined into JS, never fetched remotely.
+  assetsInclude: ["**/*.glb"],
   build: {
     outDir: "dist",
     assetsDir: "assets",
-    // The whole country is procedural code; one honest chunk beats a
+    // The engine is one honest chunk, which beats a
     // loading waterfall on a low-end phone. The loading screen already
     // covers the real work.
     chunkSizeWarningLimit: 4096,
     target: "es2022",
     sourcemap: false,
+    assetsInlineLimit: 0,
   },
 });
