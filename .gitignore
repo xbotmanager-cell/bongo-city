@@ -1,0 +1,36 @@
+# Dependencies and build output — npm ci + npm run build rebuild all of it
+node_modules/
+dist/
+out/
+
+# Capacitor copies the web build in here on every sync
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
+android/app/src/main/res/xml/config.xml
+android/capacitor-cordova-android-plugins/
+
+# Android / Gradle local state
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.iml
+.gradle/
+build/
+
+# Signing — a keystore is the keys to the whole app; it never enters git
+*.jks
+*.keystore
+keystore.properties
+android/key.properties
+
+# Local SDKs, logs, editor noise
+local.properties
+*.log
+.DS_Store
+.idea/
+.vscode/
+.env
+.env.*
