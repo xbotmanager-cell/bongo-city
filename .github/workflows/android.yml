@@ -24,8 +24,8 @@ env:
   # Keep these in step with android/variables.gradle and package.json.
   NODE_VERSION: "24"        # Capacitor 9 CLI requires Node >= 24
   JAVA_VERSION: "21"        # Capacitor 9 Android compiles at Java 21
-  ANDROID_PLATFORM: "37"    # compileSdk / targetSdk in variables.gradle
-  ANDROID_BUILD_TOOLS: "37.0.0"
+  ANDROID_PLATFORM: "36"    # compileSdk / targetSdk in variables.gradle
+  ANDROID_BUILD_TOOLS: "36.0.0"
 
 jobs:
   build:
